@@ -1,43 +1,3 @@
-$express_project_sequelizerc = @"
-    const path = require('path');
-
-    module.exports = {
-        'config': path.resolve('config', 'sequelize-cli.js'),
-        'models-path': path.resolve('database', 'models'),
-        'seeders-path': path.resolve('database', 'seeder'),
-        'migrations-path': path.resolve('database', 'migrations')
-    };
-"@
-
-
-function express_project_config_database_content {
-    param([Parameter(Mandatory = $true)][string]$DB_DIALECT)
-    return @"
-        const { Sequelize } = require('sequelize');
-        const path = require('path');
-
-        const sequelize = new Sequelize({
-            dialect: '$DB_DIALECT',
-            host: process.env.DB_HOST,
-            port: Number(process.env.DB_PORT),
-            username: process.env.DB_USERNAME,
-            password: process.env.DB_PASSWORD ?? '',
-            database: process.env.DB_DATABASE,
-            models: [path.join(__dirname, '../models')],
-            logging: false,
-            pool: {
-                max: 10,
-                min: 0,
-                acquire: 20000,
-                idle: 5000,
-            },
-        });
-
-        module.exports = sequelize;
-"@
-}
-
-
 function express_project_sequelize_cli_content {
     param([Parameter(Mandatory = $true)][string]$DB_DIALECT)
 
@@ -52,28 +12,30 @@ function express_project_sequelize_cli_content {
 
         module.exports = {
             development: {
-                username: process.env.DB_USERNAME,
+                username: process.env.DB_USER,
                 password: process.env.DB_PASSWORD,
-                database: process.env.DB_DATABASE,
+                database: process.env.DB_NAME,
                 host: process.env.DB_HOST,
-                port: process.env.DB_PORT || $PORT,
+                port: parseInt(process.env.DB_PORT || '$PORT', 10),
                 dialect: '$DB_DIALECT',
             },
             test: {
-                username: process.env.DB_USERNAME,
+                username: process.env.DB_USER,
                 password: process.env.DB_PASSWORD,
-                database: process.env.DB_DATABASE,
+                database: process.env.DB_NAME,
                 host: process.env.DB_HOST,
-                port: process.env.DB_PORT || $PORT,
+                port: parseInt(process.env.DB_PORT || '$PORT', 10),
                 dialect: '$DB_DIALECT',
+                logging: false,
             },
             production: {
-                username: process.env.DB_USERNAME,
+                username: process.env.DB_USER,
                 password: process.env.DB_PASSWORD,
-                database: process.env.DB_DATABASE,
+                database: process.env.DB_NAME,
                 host: process.env.DB_HOST,
-                port: process.env.DB_PORT || $PORT,
+                port: parseInt(process.env.DB_PORT || '$PORT', 10),
                 dialect: '$DB_DIALECT',
+                logging: false,
             },
         };
 "@
@@ -83,7 +45,7 @@ function express_project_sequelize_cli_content {
 $express_project_readme_sequelize_content = @'
 # Sequelize CLI Commands
 
-This project uses Sequelize ORM. Here is a complete list of all useful commands for database management, migrations, seeds, and models.
+This project uses Sequelize ORM (TypeScript). Here is a complete list of all useful commands for database management, migrations, seeds, and models.
 
 ---
 
@@ -91,37 +53,42 @@ This project uses Sequelize ORM. Here is a complete list of all useful commands 
 
 ### Create database:
 
-```bach
+```bash
 npm run db:create
 ```
 
 ### Drop database:
 
-```bach
+```bash
 npm run db:drop
 ```
 
 ---
 
-
 ## Migrations
 
 ### Run all pending migrations:
 
-```bach
+```bash
 npm run db:migrate
 ```
 
 ### Undo last migration:
 
-```bach
+```bash
 npm run db:migrate:fresh
 ```
 
 ### Undo all migrations (reset database):
 
-```bach
+```bash
 npm run db:migrate:fresh:all
+```
+
+### Generate a new migration file:
+
+```bash
+npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations migration:generate --name add-column-to-users
 ```
 
 ---
@@ -130,8 +97,8 @@ npm run db:migrate:fresh:all
 
 ### Generate a new model with migration:
 
-```bach
-npx sequelize-cli model:generate --name User --attributes name:string,email:string
+```bash
+npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --models-path database/models --migrations-path database/migrations model:generate --name User --attributes name:string,email:string
 ```
 
 ---
@@ -140,26 +107,26 @@ npx sequelize-cli model:generate --name User --attributes name:string,email:stri
 
 ### Run all seed files:
 
-```bach
+```bash
 npm run db:seed
 ```
 
 ### Undo last seed:
 
-```bach
+```bash
 npm run db:seed:fresh
 ```
 
 ### Undo all seeds:
 
-```bach
+```bash
 npm run db:seed:fresh:all
 ```
 
 ### Generate a new seed file:
 
-```bach
-npx sequelize-cli seed:generate --name user_seeder
+```bash
+npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders seed:generate --name user_seeder
 ```
 '@
 
@@ -171,10 +138,10 @@ function Express-Database {
     }
 
     Write-Host "Installing Sequelize dependencies..."
-    npm install sequelize uuid
+    npm install sequelize
 
     Write-Host "Installing Sequelize development dependencies..."
-    npm install --save-dev sequelize-cli
+    npm install --save-dev sequelize-cli tsx @types/express
 
     Write-Host "Select the database you want to use:"
     Write-Host "1) MySQL"
@@ -205,24 +172,25 @@ function Express-Database {
 
     Write-Host "Database driver successfully installed for $DB_DIALECT"
 
-    Set-Content ".sequelizerc" -Value $express_project_sequelizerc -Encoding UTF8
-    npx sequelize-cli init
-
-    $config_database_content = express_project_config_database_content $DB_DIALECT
-    if (-Not (Test-Path "config")) { New-Item -ItemType Directory -Path "config" | Out-Null }
-    Set-Content "config/database.js" -Value $config_database_content -Encoding UTF8
+    $dirs = @(
+        "configs",
+        "database/models",
+        "database/migrations",
+        "database/seeders"
+    )
+    foreach ($d in $dirs) { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } }
 
     $sequelize_cli_content = express_project_sequelize_cli_content $DB_DIALECT
-    Set-Content "config/sequelize-cli.js" -Value $sequelize_cli_content -Encoding UTF8
+    Set-Content "configs/sequelize-cli.cjs" -Value $sequelize_cli_content -Encoding UTF8
 
-    npm pkg set scripts.db:create="npx sequelize-cli db:create"
-    npm pkg set scripts.db:drop="npx sequelize-cli db:drop"
-    npm pkg set scripts.db:migrate="npx sequelize-cli db:migrate"
-    npm pkg set scripts.db:migrate:fresh="npx sequelize-cli db:migrate:undo"
-    npm pkg set scripts.db:migrate:fresh:all="npx sequelize-cli db:migrate:undo:all"
-    npm pkg set scripts.db:seed="npx sequelize-cli db:seed:all"
-    npm pkg set scripts.db:seed:fresh="npx sequelize-cli db:seed:undo"
-    npm pkg set scripts.db:seed:fresh:all="npx sequelize-cli db:seed:undo:all"
+    npm pkg set scripts.db:create="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:create"
+    npm pkg set scripts.db:drop="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:drop"
+    npm pkg set scripts.db:migrate="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate"
+    npm pkg set scripts.db:migrate:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo"
+    npm pkg set scripts.db:migrate:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo:all"
+    npm pkg set scripts.db:seed="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:all"
+    npm pkg set scripts.db:seed:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo"
+    npm pkg set scripts.db:seed:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo:all"
 
     if ($DB_DIALECT -eq 'postgres') {
         $PORT = 5432
@@ -236,9 +204,10 @@ function Express-Database {
     $db_vars = @{
         "DB_HOST" = "localhost"
         "DB_PORT" = "$PORT"
-        "DB_USERNAME" = $USER
+        "DB_USER" = $USER
         "DB_PASSWORD" = "db_password"
-        "DB_DATABASE" = "db_name"
+        "DB_NAME" = "db_name"
+        "DIALECT" = $DB_DIALECT
     }
 
     foreach ($file in $files) {
