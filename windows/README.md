@@ -1,154 +1,237 @@
-# 🚀 Express Project Aliases – Documentation  
+<div align="center">
 
-![GitHub repo size](https://img.shields.io/github/repo-size/raharison-joshue-agape/ps-express-aliases)
-![GitHub stars](https://img.shields.io/github/stars/raharison-joshue-agape/ps-express-aliases?style=social)
-![GitHub forks](https://img.shields.io/github/forks/raharison-joshue-agape/ps-express-aliases?style=social)
-![GitHub issues](https://img.shields.io/github/issues/raharison-joshue-agape/ps-express-aliases)
-![License](https://img.shields.io/github/license/raharison-joshue-agape/ps-express-aliases)
-![PowerShell](https://img.shields.io/badge/PowerShell-Ready-blue?logo=powershell)
+# ⚡ Express Project Aliases — Windows
 
-Welcome to this documentation for setting up Express.js project aliases using PowerShell to boost your command-line productivity.  
+### Scaffold des projets **Express** + **TypeScript** complets directement depuis **PowerShell**
 
-## ⚙️ PowerShell Profile Setup  
+Des fonctions courtes et mémorisables qui remplacent les longues séquences de configuration par une seule commande.
 
-Before using the aliases, you need to configure your PowerShell profile.  
+[![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE?style=for-the-badge&logo=powershell&logoColor=white)](https://learn.microsoft.com/powershell/)
+[![Windows](https://img.shields.io/badge/Windows-ready-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Express](https://img.shields.io/badge/Express-TypeScript-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
 
-### Check if the profile exists  
+</div>
 
-```bash
+---
+
+## 📑 Table des matières
+
+- [✨ Aperçu](#-aperçu)
+- [🧰 Prérequis](#-prérequis)
+- [📦 Installation](#-installation)
+- [🚀 Utilisation](#-utilisation)
+- [📖 Aide intégrée](#-aide-intégrée)
+- [🧹 Désinstallation](#-désinstallation)
+- [🛟 Dépannage](#-dépannage)
+- [🤝 Contribution](#-contribution)
+
+---
+
+## ✨ Aperçu
+
+Au lieu de taper de longues commandes de configuration répétitives, vous utilisez des fonctions courtes qui scaffoldent un projet Express complet et **100 % TypeScript** en quelques secondes :
+
+```powershell
+New-Express myapp        # scaffold un projet Express + TypeScript complet
+Express-Auth             # configure l'authentification JWT (bcrypt + jsonwebtoken)
+Express-Mailer           # branche un service email (nodemailer + EJS)
+Express-Multer           # ajoute les uploads de fichiers (images & documents)
+```
+
+Les raccourcis sont organisés en modules thématiques chargés automatiquement depuis un **point d'entrée unique** : une seule ligne suffit dans votre profil PowerShell. Chaque fonction dispose d'une aide commentée (`Get-Help`), et la syntaxe est identique à celle de la [version Linux](../linux/README.md) (`New-Express` ⇄ `new_express`).
+
+---
+
+## 🧰 Prérequis
+
+| Exigence | Détail |
+|---|---|
+| **Système** | Windows 10 ou 11 |
+| **Shell** | Windows PowerShell 5.1+ ou PowerShell 7 |
+| **Git** | [Git for Windows](https://git-scm.com/download/win) installé et disponible dans le `PATH` |
+| **Node.js** | Node.js 18+ et `npm` disponibles dans le `PATH` (utilisés pour scaffolder chaque projet) |
+
+---
+
+## 📦 Installation
+
+### 1. Copier le module dans votre répertoire de configuration
+
+```powershell
+New-Item -ItemType Directory -Path "$HOME\.config\alias" -Force
+Copy-Item -Path "windows" -Destination "$HOME\.config\alias\express-project-cli\" -Recurse
+```
+
+### 2. Vérifier que votre profil PowerShell existe
+
+```powershell
 Test-Path $PROFILE
 ```
 
-True → the profile already exists  
-False → proceed to the next step  
+- `True` → votre profil existe, passez à l'étape 4.
+- `False` → créez-le :
 
-### Create the profile
-
-```bash
+```powershell
 New-Item -Path $PROFILE -ItemType File -Force
 ```
 
-### Open and edit the profile  
+### 3. Ouvrir votre profil
 
-- Using Notepad:  
-
-```bash
-New-Item -Path $PROFILE -ItemType File -Force
+```powershell
+notepad $PROFILE
 ```
 
-- Or using VS Code:  
+ou avec Visual Studio Code :
 
-```bash
+```powershell
 code $PROFILE
 ```
 
-## 📦 Install Express Project Aliases  
+### 4. Importer les raccourcis
 
-### Clone the repository  
+Ajoutez la ligne suivante à votre profil :
 
-```bash
-git clone https://github.com/raharison-joshue-agape/ps-express-aliases.git express-project-cli
+```powershell
+. "$HOME\.config\alias\express-project-cli\windows\index.ps1"
 ```
 
-### Copy alias files to config directory  
+`index.ps1` est le point d'entrée. Il source (`dot-source`) chaque module situé dans son propre répertoire, si bien que les raccourcis fonctionnent quel que soit l'endroit où le projet a été copié.
 
-```bash
-cp express-project-cli "$HOME\.config\alias\"
-```
+### 5. Recharger votre profil
 
-💡 Make sure the directory exists, otherwise create it:
-
-```bash
-mkdir -p "$HOME\.config\alias\"
-```
-
-### Import aliases into PowerShell  
-
-Add the following line to your PowerShell profile  
-
-```bash
-. "$HOME\.config\alias\express-project-cli\index.ps1"
-```
-
-### Apply changes  
-
-Reload your profile  
-
-```bash
+```powershell
 . $PROFILE
 ```
 
-### ✅ Result  
+---
 
-Your Express project aliases are now active 🎉  
-You can start using them directly in your terminal to speed up your workflow.  
+## 🚀 Utilisation
 
-### 🚀 CLI Commands  
+Les raccourcis se comportent comme des commandes PowerShell natives :
 
-🚀 To Create a New Project  
-Scaffold a new Express project in seconds using one of the following commands:  
-
-```bash
-New-Express project_name
+```powershell
+New-Express myapp        # scaffold un nouveau projet Express + TypeScript
+Express-Auth             # configurer l'authentification JWT
+Express-Mailer           # configurer l'envoi d'emails SMTP
+Express-Multer           # configurer les uploads de fichiers
+Get-Help New-Express     # afficher les paramètres et exemples
 ```
 
-```bash
-Create-Express project_name
+### 📦 Créer un projet
+
+```powershell
+New-Express myapp
 ```
 
-```bash
-New-Express-Project project_name
-```
+Initialise le projet Node (`npm init`), installe les dépendances, et génère l'arborescence TypeScript complète (`main.ts`, `app/routes/v1/...`, `app/controllers`, `app/repositories`, `app/services`, `configs/`, `database/`, `tests/`, `docs/`, `tsconfig.json`, `jest.config.cjs`, `.env`, `.env.example`, `.prettierrc`).
 
-```bash
-Create-Express-Project project_name
-```
+Au moment du scaffold, une **sélection interactive de la base de données** est proposée :
 
-🗄️ To Setup Database  
-Initialize and configure the database for your Express application:  
+| Choix | Dialecte | Driver |
+|---|---|---|
+| 1 | MySQL / MariaDB | `mysql2` |
+| 2 | PostgreSQL (défaut) | `pg` + `pg-hstore` |
 
-```bash
-Express-Database
-```
+- Sequelize est initialisé avec migrations et seeders, plus les scripts npm `db:create`, `db:migrate`, `db:seed`, etc.
+- Les tests Jest (`tests/user.test.ts`) et la documentation Swagger (`docs/main.yaml`, servie sur `/api-docs` sous authentification basique) sont inclus.
+- L'initialisation Git est proposée à la fin (commit initial).
 
-```bash
-Setup-Express-Database
-```
+> 💡 Le nom du projet est optionnel : laissez vide pour le saisir interactivement.
 
-📧 To Setup Mailer  
-Enable and configure email services:  
+### 🔐 Configurer l'authentification
 
-```bash
-Express-Mailer
-```
-
-```bash
-Setup-Express-Mail
-```
-
-📦 To Setup Multer  
-Configure file upload handling with Multer:  
-
-```bash
-Express-Multer
-```
-
-```bash
-Setup-Express-Multer
-```
-
-🔐 To Setup Authentication  
-Set up authentication for your Express application:  
-
-```bash
+```powershell
 Express-Auth
 ```
 
-```bash
-Setup-Express-Auth
+Installe `bcrypt`, `jsonwebtoken` et `uuid`, crée les dossiers `app/services` et `app/middlewares`, et génère :
+
+- `app/services/auth.service.ts` — `PasswordService` (hash/compare bcrypt, 10 rounds) et `JwtService` (`accessToken` 15 min, `refreshToken` 1 jour ou 7 jours si « remember me »)
+- `app/middlewares/auth.middleware.ts` — `authMiddleware` (en-tête `Bearer`, codes d'erreur structurés `AUTH_HEADER_MISSING`, `TOKEN_EXPIRED`, `INVALID_TOKEN`, ...)
+
+La variable `CLIENT_SECRET` est ajoutée à `.env` et `.env.example`. Protégez vos routes avec `authMiddleware`.
+
+### 📧 Configurer le service email
+
+```powershell
+Express-Mailer
 ```
 
-💡 Tips  
-Restart PowerShell if changes don’t apply  
-Double-check file paths if aliases aren’t working  
-Customize your aliases in index.ps1 to fit your needs  
+Installe `nodemailer` et `ejs`, crée le dossier `app/templates`, et génère un `EmailService` asynchrone ainsi que les réglages `SMTP_*` requis (ajoutés à `.env` et `.env.example`).
+
+Une **API de test** est également générée sous forme de route groupée `app/routes/groups/email.ts` :
+
+| Endpoint | Description |
+|---|---|
+| `POST /send` | Envoie un e-mail réel via `EmailService` (SMTP) |
+
+Avec :
+- `app/services/email.service.ts` — `EmailService.createTransporter()` + `sendEmailTemplate()` (rendu HTML via EJS)
+- `app/templates/example.ejs` — template d'exemple utilisant `<%= name %>` et `<%= subject %>`
+- `app/controllers/email.controller.ts` — `sendTestEmail` (`{ to, name }`)
+
+```powershell
+# Envoyer un e-mail de test
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:3000/api/v1/email/send" `
+  -ContentType "application/json" `
+  -Body '{"to": "destinataire@exemple.com", "name": "Alice"}'
+```
+
+### 📁 Configurer les uploads de fichiers
+
+```powershell
+Express-Multer
+```
+
+Installe `multer`, crée l'arborescence de stockage (`private/images`, `private/docs`, `private/files`), et génère un service d'upload avec validation taille/extension et noms de fichiers uniques (timestamp + UUID).
+
+- `app/services/multer.service.ts` — `uploadImage` (jpeg/jpg/png/gif, 5 Mo), `uploadDocs` (pdf/doc/docx/xls/xlsx, 5 Mo), `uploadFiles` (mixte, 10 Mo)
+- `app/controllers/multer.controller.ts` — `getImage` + `updateImage`
+- `app/routes/groups/multer.route.ts` — route groupée montée sous `/api/v1/multer`
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/v1/multer/image/:filename` | Sert un fichier image depuis `private/images` |
+| `PUT /api/v1/multer/image/update` | Upload une image (multipart, champ `image`), renvoie l'URL |
+
+---
+
+## 📖 Aide intégrée
+
+| Commande | Description |
+|---|---|
+| `Get-Help <fonction>` | Documentation commentée de n'importe quel raccourci (paramètres, exemples) |
+
+```powershell
+Get-Help New-Express
+Get-Help Express-Mailer
+```
+
+---
+
+## 🧹 Désinstallation
+
+1. Supprimez la ligne d'import de `$PROFILE`.
+2. Supprimez le répertoire :
+
+```powershell
+Remove-Item -Path "$HOME\.config\alias\express-project-cli" -Recurse -Force
+```
+
+---
+
+## 🛟 Dépannage
+
+| Symptôme | Solution |
+|---|---|
+| Les raccourcis sont indisponibles | Vérifiez le chemin d'import dans `$PROFILE`, puis rechargez avec `. $PROFILE`. |
+| `❌ node` ou `npm` n'est pas reconnu | Installez Node.js 18+ et assurez-vous qu'il est disponible dans le `PATH`. |
+| Profil introuvable | Vérifiez que `$PROFILE` existe avec `Test-Path $PROFILE`, en le créant si nécessaire. |
+| `package.json not found` | `Express-Auth`, `Express-Mailer` et `Express-Multer` doivent être exécutés à l'intérieur d'un projet Node.js (par exemple après `New-Express`). |
+
+---
+
+## 🤝 Contribution
+
+Voir le [README du dépôt](../README.md#-contribution) pour les consignes de contribution, ou [ouvrir une issue](https://github.com/raharison-joshue-agape/ps-express-aliases/issues).
