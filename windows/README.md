@@ -39,7 +39,7 @@ Express-Mailer           # branche un service email (nodemailer + EJS)
 Express-Multer           # ajoute les uploads de fichiers (images & documents)
 ```
 
-Les raccourcis sont organisés en modules thématiques chargés automatiquement depuis un **point d'entrée unique** : une seule ligne suffit dans votre profil PowerShell. Chaque fonction dispose d'une aide commentée (`Get-Help`), et la syntaxe est identique à celle de la [version Linux](../linux/README.md) (`New-Express` ⇄ `new_express`).
+Les raccourcis sont organisés en modules thématiques chargés automatiquement depuis un **point d'entrée unique** : une seule ligne suffit dans votre profil PowerShell. Chaque fonction dispose d'une aide commentée (`Get-Help`), et la syntaxe est identique à celle de la [version Linux](../linux/README.md) et de la [version macOS](../macos/README.md) (`New-Express` ⇄ `new_express`).
 
 ---
 

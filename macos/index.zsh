@@ -1,0 +1,37 @@
+#!/usr/bin/env zsh
+
+# Express Project Aliases - macOS (Zsh)
+#
+# Add the following line to your ~/.zshrc:
+#   . "$HOME/.config/alias/express-project-cli/macos/index.zsh"
+#
+# Available commands:
+#   new_express <name> | create_express <name> | new_express_project <name> | create_express_project <name>
+#   express_database   | setup_express_database
+#   express_auth       | setup_express_auth
+#   express_mailer     | setup_express_mail
+#   express_multer     | setup_express_multer
+
+SCRIPT_DIR="${0:A:h}"
+
+. "$SCRIPT_DIR/create-new-project.zsh"
+. "$SCRIPT_DIR/setup-database.zsh"
+. "$SCRIPT_DIR/setup-auth.zsh"
+. "$SCRIPT_DIR/setup-mailer.zsh"
+. "$SCRIPT_DIR/setup-multer.zsh"
+
+setopt aliases 2>/dev/null || true
+
+# Convenience aliases (mirroring the Windows naming style)
+alias new-express=new_express
+alias create-express=create_express
+alias new-express-project=new_express_project
+alias create-express-project=create_express_project
+alias express-database=express_database
+alias setup-express-database=setup_express_database
+alias express-auth=express_auth
+alias setup-express-auth=setup_express_auth
+alias express-mailer=express_mailer
+alias setup-express-mail=setup_express_mail
+alias express-multer=express_multer
+alias setup-express-multer=setup_express_multer

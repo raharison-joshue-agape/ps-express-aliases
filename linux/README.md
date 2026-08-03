@@ -40,7 +40,7 @@ express_mailer             # branche un service email (nodemailer + EJS)
 express_multer             # ajoute les uploads de fichiers (images & documents)
 ```
 
-Les raccourcis sont organisés en modules thématiques chargés automatiquement depuis un **point d'entrée unique** : une seule ligne suffit dans votre profil. Chaque commande dispose également d'un alias « dash-case » (`new-express` ⇄ `new_express`), et la syntaxe est identique à celle de la [version Windows](../windows/README.md) (`new_express` ⇄ `New-Express`).
+Les raccourcis sont organisés en modules thématiques chargés automatiquement depuis un **point d'entrée unique** : une seule ligne suffit dans votre profil. Chaque commande dispose également d'un alias « dash-case » (`new-express` ⇄ `new_express`), et la syntaxe est identique à celle de la [version Windows](../windows/README.md) (`new_express` ⇄ `New-Express`) et de la [version macOS](../macos/README.md).
 
 ---
 
