@@ -6,6 +6,11 @@ express_mailer() {
         exit 1
     fi
 
+    if [[ ! -f "app/services/response.service.ts" ]]; then
+        echo "response.service.ts not found. Run create_express first to generate the base project."
+        exit 1
+    fi
+
     echo "Installing email dependencies..."
     npm install nodemailer ejs
     npm install -D @types/nodemailer @types/ejs @types/express
@@ -18,10 +23,6 @@ express_mailer() {
 import nodemailer, { type Transporter, type SentMessageInfo } from 'nodemailer';
 import ejs from 'ejs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 interface EmailTemplateOptions {
     to: string;
@@ -51,7 +52,12 @@ export class EmailService {
     }: EmailTemplateOptions): Promise<SentMessageInfo> {
         const transporter = EmailService.createTransporter();
 
-        const templatePath = path.join(__dirname, '..', 'templates', `${template}.ejs`);
+        const templatePath = path.join(
+            process.cwd(),
+            'app',
+            'templates',
+            `${template}.ejs`,
+        );
 
         const html = await ejs.renderFile(templatePath, {
             ...variables,
@@ -101,14 +107,14 @@ import { success, error } from '../services/response.service.js';
 export const sendTestEmail = async (
     req: Request,
     res: Response,
-): Promise<Response | void> => {
+): Promise<Response> => {
+    const { to, name } = req.body as { to?: string; name?: string };
+
+    if (!to) {
+        return error(res, 'Recipient email (to) is required', 400);
+    }
+
     try {
-        const { to, name } = req.body as { to?: string; name?: string };
-
-        if (!to) {
-            return error(res, 'Recipient email (to) is required', 400);
-        }
-
         await EmailService.sendEmailTemplate({
             to,
             subject: 'Test Email',
@@ -130,13 +136,11 @@ EOF
 import { Router } from 'express';
 import { sendTestEmail } from '../../controllers/email.controller.js';
 
-export default () => {
-    const router = Router();
+const router = Router();
 
-    router.post('/send', sendTestEmail);
+router.post('/send', sendTestEmail);
 
-    return router;
-};
+export default router;
 EOF
 
     for file in ".env" ".env.example"; do
