@@ -10,7 +10,7 @@ new_express() {
     mkdir -p "$project_name" && cd "$project_name" || return 1
 
     echo "Initializing Node project"
-    npm init
+    npm init -y
 
     echo ""
     echo "--- Database Selection ---"
@@ -22,7 +22,7 @@ new_express() {
     case "$db_choice" in
         1)
             echo "Installing dependencies (Production)"
-            npm install dotenv express merge-yaml swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize mysql2
+            npm install dotenv express swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize mysql2
             cat > ".env" <<'EOF'
 PORT=3000
 NODE_ENV=development
@@ -42,7 +42,7 @@ EOF
             ;;
         2)
             echo "Installing dependencies (Production)"
-            npm install dotenv express merge-yaml swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize pg pg-hstore
+            npm install dotenv express swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize pg pg-hstore
             cat > ".env" <<'EOF'
 PORT=3000
 NODE_ENV=development
@@ -62,7 +62,7 @@ EOF
             ;;
         *)
             echo "Invalid choice. Using PostgreSQL by default."
-            npm install dotenv express merge-yaml swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize pg pg-hstore
+            npm install dotenv express swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize pg pg-hstore
             cat > ".env" <<'EOF'
 PORT=3000
 NODE_ENV=development
@@ -83,7 +83,7 @@ EOF
     esac
 
     echo "Installing dependencies (Development)"
-    npm install -D @types/express @types/jest @types/node @types/supertest @types/swagger-ui-express @types/yamljs copyfiles jest prettier rimraf supertest ts-jest ts-node-dev tsx typescript@^5.9.3 @types/cors @types/express-session @types/cookie-parser @types/validator sequelize-cli
+    npm install -D @types/express @types/jest @types/node @types/supertest @types/swagger-ui-express @types/yamljs @types/cors @types/express-session @types/cookie-parser @types/validator copyfiles jest prettier rimraf supertest ts-jest tsx typescript@^5.9.3 sequelize-cli
 
     for d in app/controllers app/repositories app/routes/v1 app/services configs database/models database/migrations database/seeders tests docs; do
         mkdir -p "$d"
@@ -98,20 +98,28 @@ EOF
         "module": "NodeNext",
         "moduleResolution": "NodeNext",
         "target": "ESNext",
+        "lib": ["ESNext"],
 
         "types": ["node", "jest"],
 
         "strict": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noFallthroughCasesInSwitch": true,
+
         "esModuleInterop": true,
         "skipLibCheck": true,
 
         "noUncheckedIndexedAccess": true,
         "verbatimModuleSyntax": true,
         "isolatedModules": true,
-        "forceConsistentCasingInFileNames": true
+        "forceConsistentCasingInFileNames": true,
+
+        "sourceMap": true
     },
     "include": [
         "main.ts",
+        "app.ts",
         "app/**/*.ts",
         "configs/**/*.ts",
         "database/**/*.ts",
@@ -120,8 +128,9 @@ EOF
 }
 EOF
 
-    cat > "main.ts" <<'EOF'
-import express, { type Request, type Response, type Application } from 'express';
+    cat > "app.ts" <<'EOF'
+import express from 'express';
+import type { Application, Request, Response, NextFunction } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yamljs';
 import path from 'path';
@@ -129,29 +138,26 @@ import fs from 'fs';
 import cors from 'cors';
 import session from 'express-session';
 import cookieParser from 'cookie-parser';
-import { fileURLToPath } from 'url';
-import routes from './app/routes/index.js';
 import basicAuth from 'express-basic-auth';
+import routes from './app/routes/index.js';
 import { config } from './configs/env.js';
+import { error } from './app/services/response.service.js';
 
 const app: Application = express();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const docsDir = path.join(__dirname, 'docs');
-let swaggerDocument: any = {};
+const docsDir = path.join(process.cwd(), 'docs');
+const swaggerDocument: Record<string, unknown> = {};
 
 if (fs.existsSync(docsDir)) {
     const files = fs
         .readdirSync(docsDir)
         .filter((file) => file.endsWith('.yaml') || file.endsWith('.yml'));
 
-    const yamlContents = files.map((file) => {
-        return YAML.load(path.join(docsDir, file));
-    });
+    const yamlContents = files.map(
+        (file) => YAML.load(path.join(docsDir, file)) as Record<string, unknown>,
+    );
 
-    swaggerDocument = Object.assign({}, ...yamlContents);
+    Object.assign(swaggerDocument, ...yamlContents);
 
     swaggerDocument.paths = Object.assign(
         {},
@@ -193,16 +199,36 @@ app.use(
 
 app.use(
     '/api-docs',
-    basicAuth({ users: { [config.swaggerUser]: config.swaggerPassword }, challenge: true, realm: 'Swagger Docs' }),
+    basicAuth({
+        users: { [config.swaggerUser]: config.swaggerPassword },
+        challenge: true,
+        realm: 'Swagger Docs',
+    }),
     swaggerUi.serve,
     swaggerUi.setup(swaggerDocument),
 );
 
-app.get('/', (req: Request, res: Response) => {
+app.get('/', (_req: Request, res: Response) => {
     res.send({ message: 'Bienvenue sur mon API en TypeScript !' });
 });
 
 app.use('/api', routes);
+
+app.use((_req: Request, res: Response) => {
+    error(res, 'Route not found', 404, { code: 'NOT_FOUND' });
+});
+
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled error:', err);
+    error(res, 'Internal server error', 500, { code: 'INTERNAL_ERROR' });
+});
+
+export default app;
+EOF
+
+    cat > "main.ts" <<'EOF'
+import app from './app.js';
+import { config } from './configs/env.js';
 
 app.listen(config.port, () => {
     console.log(`Serveur : http://localhost:${config.port}`);
@@ -244,6 +270,8 @@ coverage
 .env
 *.log
 .DS_Store
+private
+uploads
 EOF
 
     cat > ".prettierrc" <<'EOF'
@@ -299,13 +327,7 @@ module.exports = {
 EOF
 
     cat > "tests/index.ts" <<'EOF'
-import express from 'express';
-import routes from '../app/routes/index.js';
-
-const app = express();
-app.use(express.json());
-
-app.use('/api', routes);
+import app from '../app.js';
 
 export default app;
 EOF
@@ -320,17 +342,27 @@ describe('User API Tests', () => {
         await sequelize.close();
     });
 
+    describe('GET /', () => {
+        it('doit retourner le message de bienvenue (200)', async () => {
+            const response = await request(app).get('/');
+
+            expect(response.statusCode).toBe(200);
+            expect(response.body.message).toBeDefined();
+        });
+    });
+
     describe('GET /api/v1/users', () => {
         it('doit retourner la liste des utilisateurs (200)', async () => {
             const response = await request(app).get('/api/v1/users');
 
             expect(response.statusCode).toBe(200);
-            expect(Array.isArray(response.body)).toBe(true);
+            expect(response.body.success).toBe(true);
+            expect(Array.isArray(response.body.data)).toBe(true);
 
-            if (response.body.length > 0) {
-                expect(response.body[0]).toHaveProperty('id');
-                expect(response.body[0]).toHaveProperty('name');
-                expect(response.body[0]).toHaveProperty('email');
+            if (response.body.data.length > 0) {
+                expect(response.body.data[0]).toHaveProperty('id');
+                expect(response.body.data[0]).toHaveProperty('name');
+                expect(response.body.data[0]).toHaveProperty('email');
             }
         });
     });
@@ -349,9 +381,10 @@ describe('User API Tests', () => {
                 .send(newUser);
 
             expect(response.statusCode).toBe(201);
-            expect(response.body).toHaveProperty('id');
-            expect(response.body.name).toBe(newUser.name);
-            expect(response.body.email).toBe(newUser.email);
+            expect(response.body.success).toBe(true);
+            expect(response.body.data).toHaveProperty('id');
+            expect(response.body.data.name).toBe(newUser.name);
+            expect(response.body.data.email).toBe(newUser.email);
         });
 
         it("doit échouer si l'email est déjà utilisé (400)", async () => {
@@ -365,7 +398,8 @@ describe('User API Tests', () => {
                 .send(duplicateUser);
 
             expect(response.statusCode).toBe(400);
-            expect(response.body).toHaveProperty('error');
+            expect(response.body.success).toBe(false);
+            expect(response.body.message).toBeDefined();
         });
 
         it("doit échouer si le format de l'email est invalide (400)", async () => {
@@ -391,6 +425,15 @@ describe('User API Tests', () => {
                 .send(incompleteUser);
 
             expect(response.statusCode).toBe(400);
+        });
+    });
+
+    describe('Routes inconnues', () => {
+        it('doit retourner 404 sur une route inexistante', async () => {
+            const response = await request(app).get('/api/v1/unknown');
+
+            expect(response.statusCode).toBe(404);
+            expect(response.body.success).toBe(false);
         });
     });
 });
@@ -534,9 +577,35 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-export const config = {
-    port: process.env.PORT || 3000,
-    nodeEnv: process.env.NODE_ENV || 'development',
+type NodeEnv = 'development' | 'test' | 'production';
+type DialectName = 'mysql' | 'postgres' | 'sqlite' | 'mariadb' | 'mssql';
+
+interface DatabaseEnv {
+    name: string;
+    user: string;
+    password: string;
+    host: string;
+    port: number;
+    dialect: DialectName;
+}
+
+interface EnvConfig {
+    port: number;
+    nodeEnv: NodeEnv;
+    sessionSecret: string;
+    swaggerUser: string;
+    swaggerPassword: string;
+    db: DatabaseEnv;
+}
+
+const parsePort = (value: string | undefined, fallback: number): number => {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+export const config: EnvConfig = {
+    port: parsePort(process.env.PORT, 3000),
+    nodeEnv: (process.env.NODE_ENV as NodeEnv) || 'development',
     sessionSecret: process.env.SESSION_SECRET || 'session-secret-key',
     swaggerUser: process.env.SWAGGER_USER || 'admin',
     swaggerPassword: process.env.SWAGGER_PASSWORD || 'admin@2026',
@@ -545,36 +614,76 @@ export const config = {
         user: process.env.DB_USER || 'postgres',
         password: process.env.DB_PASSWORD || '',
         host: process.env.DB_HOST || 'localhost',
-        port: parseInt(process.env.DB_PORT || '5432', 10),
-        dialect: process.env.DIALECT || 'postgres',
+        port: parsePort(process.env.DB_PORT, 5432),
+        dialect: (process.env.DIALECT as DialectName) || 'postgres',
     },
 };
+EOF
+
+    cat > "app/services/response.service.ts" <<'EOF'
+import type { Response } from 'express';
+
+export interface SuccessResponse<T> {
+    success: true;
+    message: string;
+    data: T;
+}
+
+export interface ErrorResponse {
+    success: false;
+    message: string;
+    details?: unknown;
+}
+
+export const success = <T>(
+    res: Response,
+    data: T,
+    message = 'Success',
+    statusCode = 200,
+): Response =>
+    res.status(statusCode).json({
+        success: true,
+        message,
+        data,
+    });
+
+export const error = (
+    res: Response,
+    message: string,
+    statusCode = 500,
+    details?: unknown,
+): Response =>
+    res.status(statusCode).json({
+        success: false,
+        message,
+        ...(details !== undefined ? { details } : {}),
+    });
 EOF
 
     cat > "app/controllers/user.controller.ts" <<'EOF'
 import type { Request, Response } from 'express';
 import UserRepository from '../repositories/UserRepository.js';
+import { success, error } from '../services/response.service.js';
 
 export class UserController {
-    public async getAllUsers(_: Request, res: Response): Promise<void> {
+    public async getAllUsers(_req: Request, res: Response): Promise<Response> {
         try {
             const users = await UserRepository.findAll();
-            res.status(200).json(users);
-        } catch (error: any) {
-            console.error('Erreur GET Users:', error.message);
-            res.status(500).json({
-                message: 'Erreur serveur',
-                details: error.message,
-            });
+            return success(res, users, 'Users retrieved successfully');
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Unknown error';
+            console.error('Error GET Users:', message);
+            return error(res, 'Server error', 500, { code: 'FETCH_USERS_FAILED' });
         }
     }
 
-    public async createUser(req: Request, res: Response) {
+    public async createUser(req: Request, res: Response): Promise<Response> {
         try {
             const newUser = await UserRepository.create(req.body);
-            res.status(201).json(newUser);
-        } catch (error: any) {
-            res.status(400).json({ error: error.message });
+            return success(res, newUser, 'User created successfully', 201);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Unknown error';
+            return error(res, message, 400, { code: 'CREATE_USER_FAILED' });
         }
     }
 }
@@ -584,6 +693,11 @@ EOF
 
     cat > "app/repositories/BaseRepository.ts" <<'EOF'
 import { Model, type ModelStatic } from 'sequelize';
+import type {
+    Attributes,
+    CreationAttributes,
+    WhereOptions,
+} from 'sequelize';
 
 export abstract class BaseRepository<T extends Model> {
     protected model: ModelStatic<T>;
@@ -600,19 +714,23 @@ export abstract class BaseRepository<T extends Model> {
         return await this.model.findByPk(id);
     }
 
-    async create(data: any): Promise<T> {
+    async findByWhere(where: WhereOptions<T>): Promise<T | null> {
+        return await this.model.findOne({ where });
+    }
+
+    async create(data: CreationAttributes<T>): Promise<T> {
         return await this.model.create(data);
     }
 
-    async update(id: number, data: Partial<any>): Promise<[number]> {
+    async update(id: number, data: Partial<Attributes<T>>): Promise<[number]> {
         return await this.model.update(data, {
-            where: { id } as any,
+            where: { id } as unknown as WhereOptions<T>,
         });
     }
 
     async delete(id: number): Promise<number> {
         return await this.model.destroy({
-            where: { id } as any,
+            where: { id } as unknown as WhereOptions<T>,
         });
     }
 }
@@ -630,9 +748,7 @@ export class UserRepository extends BaseRepository<UserInstance> {
     }
 
     async findByEmail(email: string): Promise<UserInstance | null> {
-        return await this.model.findOne({
-            where: { email },
-        });
+        return await this.findByWhere({ email });
     }
 }
 
@@ -664,9 +780,11 @@ EOF
 
     cat > "configs/database.ts" <<'EOF'
 import { config as env } from './env.js';
-import type { Dialect } from 'sequelize';
+import type { Dialect, Options } from 'sequelize';
 
-const databaseConfig = {
+type Environment = 'development' | 'test' | 'production';
+
+const databaseConfig: Record<Environment, Options> = {
     development: {
         username: env.db.user,
         password: env.db.password,
@@ -722,12 +840,12 @@ export async function up(queryInterface: QueryInterface) {
         createdAt: {
             allowNull: false,
             type: DataTypes.DATE,
-            defaultValue: new Date(),
+            defaultValue: DataTypes.NOW,
         },
         updatedAt: {
             allowNull: false,
             type: DataTypes.DATE,
-            defaultValue: new Date(),
+            defaultValue: DataTypes.NOW,
         },
     });
 }
@@ -745,15 +863,10 @@ import databaseConfig from '../../configs/database.js';
 import { config as envConfig } from '../../configs/env.js';
 import defineUser from './user.js';
 
-const env = envConfig.nodeEnv || 'development';
-const config = databaseConfig[env as keyof typeof databaseConfig];
+const env = envConfig.nodeEnv;
+const config = databaseConfig[env];
 
-const sequelize = new Sequelize(
-    config.database,
-    config.username,
-    config.password,
-    config,
-);
+const sequelize = new Sequelize(config);
 
 const User = defineUser(sequelize, DataTypes);
 
@@ -801,12 +914,20 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
                 unique: true,
                 validate: { isEmail: true },
             },
-            createdAt: dataTypes.DATE,
-            updatedAt: dataTypes.DATE,
+            createdAt: {
+                type: dataTypes.DATE,
+                allowNull: false,
+            },
+            updatedAt: {
+                type: dataTypes.DATE,
+                allowNull: false,
+            },
         },
         {
             sequelize,
             modelName: 'User',
+            tableName: 'Users',
+            timestamps: true,
         },
     );
 
@@ -848,6 +969,7 @@ EOF
     npm pkg set main="main.ts"
     npm pkg set type="module"
     npm pkg set scripts.dev="tsx watch main.ts"
+    npm pkg set scripts.typecheck="tsc --noEmit"
     npm pkg set scripts.clean="rimraf dist"
     npm pkg set scripts.build="npm run clean && npx tsc && npx copyfiles -u 0 docs/*.yaml dist/"
     npm pkg set scripts.start="node dist/main.js"
