@@ -2,10 +2,6 @@ $express_project_email_service_content = @'
 import nodemailer, { type Transporter, type SentMessageInfo } from 'nodemailer';
 import ejs from 'ejs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 interface EmailTemplateOptions {
     to: string;
@@ -35,7 +31,12 @@ export class EmailService {
     }: EmailTemplateOptions): Promise<SentMessageInfo> {
         const transporter = EmailService.createTransporter();
 
-        const templatePath = path.join(__dirname, '..', 'templates', `${template}.ejs`);
+        const templatePath = path.join(
+            process.cwd(),
+            'app',
+            'templates',
+            `${template}.ejs`,
+        );
 
         const html = await ejs.renderFile(templatePath, {
             ...variables,
@@ -61,7 +62,6 @@ export class EmailService {
 }
 '@
 
-
 $express_project_example_template_content = @'
 <!DOCTYPE html>
 <html lang="en">
@@ -78,7 +78,6 @@ $express_project_example_template_content = @'
 </html>
 '@
 
-
 $express_project_email_controller_content = @'
 import type { Request, Response } from 'express';
 import { EmailService } from '../services/email.service.js';
@@ -87,14 +86,14 @@ import { success, error } from '../services/response.service.js';
 export const sendTestEmail = async (
     req: Request,
     res: Response,
-): Promise<Response | void> => {
+): Promise<Response> => {
+    const { to, name } = req.body as { to?: string; name?: string };
+
+    if (!to) {
+        return error(res, 'Recipient email (to) is required', 400);
+    }
+
     try {
-        const { to, name } = req.body as { to?: string; name?: string };
-
-        if (!to) {
-            return error(res, 'Recipient email (to) is required', 400);
-        }
-
         await EmailService.sendEmailTemplate({
             to,
             subject: 'Test Email',
@@ -112,24 +111,25 @@ export const sendTestEmail = async (
 };
 '@
 
-
 $express_project_email_route_content = @'
 import { Router } from 'express';
 import { sendTestEmail } from '../../controllers/email.controller.js';
 
-export default () => {
-    const router = Router();
+const router = Router();
 
-    router.post('/send', sendTestEmail);
+router.post('/send', sendTestEmail);
 
-    return router;
-};
+export default router;
 '@
-
 
 function Express-Mailer {
     if (-Not (Test-Path "package.json")) {
         Write-Host "package.json not found. Run this inside a Node.js project."
+        exit 1
+    }
+
+    if (-Not (Test-Path "app/services/response.service.ts")) {
+        Write-Host "response.service.ts not found. Run New-Express first to generate the base project."
         exit 1
     }
 
@@ -151,13 +151,13 @@ function Express-Mailer {
     Set-Content "app/routes/groups/email.ts" -Value $express_project_email_route_content -Encoding UTF8
 
     $files = @(".env", ".env.example")
-    $db_vars = @{
+    $smtp_vars = @{
         "SMTP_HOST" = "smtp.gmail.com"
         "SMTP_PORT" = "587"
         "SMTP_SECURE" = "false"
         "SMTP_USER" = "your-email@example.com"
         "SMTP_PASS" = "your-email-password"
-        "SMTP_FROM" = "App Name <your-email@example.com>"
+        "SMTP_FROM" = '"App Name <your-email@example.com>"'
     }
 
     foreach ($file in $files) {
@@ -167,9 +167,9 @@ function Express-Mailer {
 
         $content = Get-Content $file -Raw
 
-        foreach ($key in $db_vars.Keys) {
-            if ($content -notmatch "^$key=") {
-                Add-Content -Path $file -Value "$key=$($db_vars[$key])"
+        foreach ($key in $smtp_vars.Keys) {
+            if ($content -notmatch "(?m)^$key=") {
+                Add-Content -Path $file -Value "`n$key=$($smtp_vars[$key])"
             }
         }
         Add-Content -Path $file -Value "`n"
@@ -182,7 +182,6 @@ function Express-Mailer {
     Write-Host "SMTP configuration has been added to your .env files."
     Write-Host "You can now use EmailService to send emails."
 }
-
 
 function Setup-Express-Mail {
     Express-Mailer

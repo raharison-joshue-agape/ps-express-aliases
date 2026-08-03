@@ -2,6 +2,11 @@ $express_project_auth_service_content = @'
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 
+export interface TokenPair {
+    accessToken: string;
+    refreshToken: string;
+}
+
 export class PasswordService {
     static SALT_ROUNDS = 10;
 
@@ -18,15 +23,15 @@ export class JwtService {
     static get CLIENT_SECRET(): string {
         return process.env.CLIENT_SECRET || 'client-secret';
     }
-    static ACCESS_TOKEN_EXPIRATION = '15m';
+    static ACCESS_TOKEN_EXPIRATION = '15m' as const;
     static ONE_DAY = 60 * 60 * 24;
     static SEVEN_DAYS = JwtService.ONE_DAY * 7;
 
     static generateTokens(
-        userId: number,
+        userId: number | string,
         email: string,
         rememberMe = false,
-    ): { accessToken: string; refreshToken: string } {
+    ): TokenPair {
         const refreshExpiration = rememberMe ? JwtService.SEVEN_DAYS : JwtService.ONE_DAY;
 
         const accessToken = jwt.sign(
@@ -46,15 +51,15 @@ export class JwtService {
 }
 '@
 
-
 $express_project_auth_middleware_content = @'
 import jwt from 'jsonwebtoken';
+import type { JwtPayload } from 'jsonwebtoken';
 import type { Request, Response, NextFunction } from 'express';
 import { error } from '../services/response.service.js';
 import { JwtService } from '../services/auth.service.js';
 
 export interface AuthRequest extends Request {
-    user?: jwt.JwtPayload;
+    user?: JwtPayload;
 }
 
 export const authMiddleware = (
@@ -62,20 +67,20 @@ export const authMiddleware = (
     res: Response,
     next: NextFunction,
 ): Response | void => {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader) {
+        return error(res, 'Authorization header is missing', 401, { code: 'AUTH_HEADER_MISSING' });
+    }
+
+    const [scheme, token, ...extra] = authHeader.split(' ');
+
+    if (scheme !== 'Bearer' || !token || extra.length > 0) {
+        return error(res, 'Invalid authorization format', 401, { code: 'INVALID_AUTH_FORMAT' });
+    }
+
     try {
-        const authHeader = req.headers.authorization;
-
-        if (!authHeader) {
-            return error(res, 'Authorization header is missing', 401, { code: 'AUTH_HEADER_MISSING' });
-        }
-
-        if (!authHeader.startsWith('Bearer ')) {
-            return error(res, 'Invalid authorization format', 401, { code: 'INVALID_AUTH_FORMAT' });
-        }
-
-        const token = authHeader.split(' ')[1];
-
-        const decoded = jwt.verify(token, JwtService.CLIENT_SECRET) as jwt.JwtPayload;
+        const decoded = jwt.verify(token, JwtService.CLIENT_SECRET) as JwtPayload;
 
         if (!decoded || !decoded.id) {
             return error(res, 'Invalid token payload', 403, { code: 'INVALID_TOKEN_PAYLOAD' });
@@ -83,11 +88,11 @@ export const authMiddleware = (
 
         req.user = decoded;
         next();
-    } catch (err: any) {
-        if (err.name === 'TokenExpiredError') {
+    } catch (err) {
+        if (err instanceof jwt.TokenExpiredError) {
             return error(res, 'Token has expired', 401, { code: 'TOKEN_EXPIRED' });
         }
-        if (err.name === 'JsonWebTokenError') {
+        if (err instanceof jwt.JsonWebTokenError) {
             return error(res, 'Invalid token', 401, { code: 'INVALID_TOKEN' });
         }
         console.error('Auth error:', err);
@@ -96,15 +101,19 @@ export const authMiddleware = (
 };
 '@
 
-
 function Express-Auth {
     if (-Not (Test-Path "package.json")) {
         Write-Host "package.json not found. Run this inside a Node.js project."
         exit 1
     }
 
+    if (-Not (Test-Path "app/services/response.service.ts")) {
+        Write-Host "response.service.ts not found. Run New-Express first to generate the base project."
+        exit 1
+    }
+
     Write-Host "Installing authentication dependencies..."
-    npm install bcrypt jsonwebtoken uuid
+    npm install bcrypt jsonwebtoken
     npm install -D @types/jsonwebtoken @types/bcrypt @types/express
 
     $dirs = @(
@@ -123,7 +132,6 @@ function Express-Auth {
     }
 
     foreach ($file in $files) {
-
         if (-Not (Test-Path $file)) {
             New-Item -ItemType File -Path $file | Out-Null
         }
@@ -132,7 +140,7 @@ function Express-Auth {
 
         foreach ($key in $auth_vars.Keys) {
             if ($content -notmatch "(?m)^$key=") {
-                Add-Content -Path $file -Value "`n$key='$($auth_vars[$key])'"
+                Add-Content -Path $file -Value "`n$key=$($auth_vars[$key])"
             }
         }
         Add-Content -Path $file -Value "`n"
@@ -145,7 +153,6 @@ function Express-Auth {
     Write-Host "JWT service and auth middleware are ready to use."
     Write-Host "Protect your routes using authMiddleware."
 }
-
 
 function Setup-Express-Auth {
     Express-Auth

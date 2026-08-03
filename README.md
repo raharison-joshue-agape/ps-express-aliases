@@ -51,7 +51,7 @@ Un ensemble de fonctions pour **Bash (Linux)**, **Zsh (macOS)** et **PowerShell 
 | | |
 |---|---|
 | ⚡ **Scaffolding en une commande** | Génère un projet Express TypeScript structuré (routes versionnées, contrôleurs, repositories, configs, tests, `.env`, Swagger) depuis une seule commande |
-| ⚙️ **100 % TypeScript / ESM** | `strict` + `NodeNext` + `ESNext`, exécution via `tsx` / `ts-node-dev`, tests avec `jest` (ts-jest) |
+| ⚙️ **100 % TypeScript / ESM** | `strict` + `NodeNext` + `ESNext`, exécution via `tsx`, tests avec `jest` (ts-jest) |
 | 🗄️ **Multi-base de données** | MySQL, MariaDB ou PostgreSQL (Sequelize) au choix, avec migrations, seeders et scripts npm `db:*` |
 | 📧 **Service email** | `EmailService` avec templates EJS, configuration SMTP complète et **route de test dédiée** |
 | 📁 **Uploads de fichiers** | Service Multer (images, documents) avec validation taille/extension, nommage unique et stockage `private/` |
@@ -260,18 +260,21 @@ Initialise le projet Node (`npm init`), installe les dépendances, et génère l
 
 ```
 myapp/
-├── main.ts                    # Express + CORS + sessions + Swagger (/api-docs)
+├── app.ts                    # App Express : CORS + sessions + Swagger (/api-docs)
+├── main.ts                   # Démarrage du serveur (app.listen)
 ├── tsconfig.json              # TypeScript strict, NodeNext, ESM
 ├── jest.config.cjs            # Tests Jest (ts-jest, ESM)
 ├── app/
 │   ├── routes/index.ts        # Routeur principal
 │   ├── routes/v1/user.ts      # Endpoints /users
+│   ├── routes/groups/         # email.ts, multer.ts (modules optionnels)
 │   ├── controllers/           # user.controller.ts
 │   ├── repositories/          # BaseRepository + UserRepository
-│   └── services/
+│   └── services/              # response.service.ts + modules optionnels
 ├── configs/
 │   ├── env.ts                 # Settings (.env)
-│   └── database.ts            # Sequelize (dev / test / prod)
+│   ├── database.ts            # Sequelize (dev / test / prod)
+│   └── sequelize-cli.cjs      # Configuration Sequelize CLI
 ├── database/
 │   ├── models/                # index.ts + user.ts
 │   ├── migrations/            # 1-create-user.ts
@@ -279,8 +282,7 @@ myapp/
 ├── docs/main.yaml             # Documentation OpenAPI (servie sur /api-docs)
 ├── tests/user.test.ts         # Tests async (supertest)
 ├── .env / .env.example
-├── .prettierrc / .prettierignore
-└── .sequelizerc
+└── .prettierrc / .prettierignore
 ```
 
 Au moment du scaffold, une **sélection interactive de la base de données** est proposée (MySQL / MariaDB ou PostgreSQL), puis Sequelize est initialisé avec migrations, seeders et les scripts npm `db:create`, `db:migrate`, `db:seed`, etc.
@@ -318,7 +320,7 @@ express_auth
 Express-Auth
 ```
 
-Installe `bcrypt`, `jsonwebtoken` et `uuid`, et génère :
+Installe `bcrypt` et `jsonwebtoken`, et génère :
 
 - `app/services/auth.service.ts` — `PasswordService` (hash/compare bcrypt, 10 rounds) et `JwtService` (`accessToken` 15 min, `refreshToken` 1 jour ou 7 jours si « remember me »)
 - `app/middlewares/auth.middleware.ts` — `authMiddleware` (en-tête `Bearer`, codes d'erreur structurés `AUTH_HEADER_MISSING`, `TOKEN_EXPIRED`, `INVALID_TOKEN`, ...)
@@ -373,7 +375,7 @@ Installe `multer`, crée l'arborescence de stockage (`private/images`, `private/
 Avec :
 - `app/services/multer.service.ts` — `uploadImage` (jpeg/jpg/png/gif, 5 Mo), `uploadDocs` (pdf/doc/docx/xls/xlsx, 5 Mo), `uploadFiles` (mixte, 10 Mo)
 - `app/controllers/multer.controller.ts` — `getImage` + `updateImage`
-- `app/routes/groups/multer.route.ts` — route groupée montée sous `/api/v1/multer`
+- `app/routes/groups/multer.ts` — route groupée montée sous `/api/v1/multer`
 
 Validation de l'extension et de la taille (HTTP 400/413), nommage unique (timestamp + UUID), et stockage automatique `private/`.
 

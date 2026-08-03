@@ -92,10 +92,8 @@ EOF
     cat > "tsconfig.json" <<'EOF'
 {
     "compilerOptions": {
-        "rootDir": "./",
+        "rootDir": ".",
         "outDir": "./dist",
-        "allowImportingTsExtensions": true,
-        "noEmit": true,
 
         "module": "NodeNext",
         "moduleResolution": "NodeNext",
@@ -112,16 +110,18 @@ EOF
         "isolatedModules": true,
         "forceConsistentCasingInFileNames": true
     },
-    "ts-node": {
-        "esm": true,
-        "experimentalSpecifierResolution": "node"
-    },
-    "include": ["app/**/*.ts", "tests/**/*.ts"]
+    "include": [
+        "main.ts",
+        "app/**/*.ts",
+        "configs/**/*.ts",
+        "database/**/*.ts",
+        "tests/**/*.ts"
+    ]
 }
 EOF
 
     cat > "main.ts" <<'EOF'
-import express, { type Request, type Response, Application } from 'express';
+import express, { type Request, type Response, type Application } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yamljs';
 import path from 'path';
@@ -130,9 +130,9 @@ import cors from 'cors';
 import session from 'express-session';
 import cookieParser from 'cookie-parser';
 import { fileURLToPath } from 'url';
-import routes from './app/routes/index.ts';
+import routes from './app/routes/index.js';
 import basicAuth from 'express-basic-auth';
-import { config } from './configs/env.ts';
+import { config } from './configs/env.js';
 
 const app: Application = express();
 

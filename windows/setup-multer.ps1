@@ -6,7 +6,6 @@ import { randomUUID } from 'crypto';
 import type { Request } from 'express';
 
 type DestinationCallback = (error: Error | null, destination: string) => void;
-type FileFilterCallback = (error: Error | null, acceptFile: boolean) => void;
 
 const ensureDirExists = (dirPath: string): void => {
     if (!fs.existsSync(dirPath)) {
@@ -22,7 +21,7 @@ const createStorage = (
 ) =>
     multer.diskStorage({
         destination,
-        filename: (req, file, cb) => cb(null, generateUniqueName(file.originalname)),
+        filename: (_req, file, cb) => cb(null, generateUniqueName(file.originalname)),
     });
 
 const IMAGE_EXT = /\.(jpeg|jpg|png|gif)$/;
@@ -44,19 +43,31 @@ const isImage = (file: Express.Multer.File): boolean =>
 const isDocument = (file: Express.Multer.File): boolean =>
     DOC_EXT.test(path.extname(file.originalname).toLowerCase()) && DOC_MIME.includes(file.mimetype);
 
-const toImagesDir = (req: Request, file: Express.Multer.File, cb: DestinationCallback): void => {
+const makeFileFilter = (
+    predicate: (file: Express.Multer.File) => boolean,
+    message: string,
+) =>
+    (_req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback): void => {
+        if (predicate(file)) {
+            cb(null, true);
+        } else {
+            cb(new Error(message));
+        }
+    };
+
+const toImagesDir = (_req: Request, _file: Express.Multer.File, cb: DestinationCallback): void => {
     const dir = path.join(process.cwd(), 'private/images');
     ensureDirExists(dir);
     cb(null, dir);
 };
 
-const toDocsDir = (req: Request, file: Express.Multer.File, cb: DestinationCallback): void => {
+const toDocsDir = (_req: Request, _file: Express.Multer.File, cb: DestinationCallback): void => {
     const dir = path.join(process.cwd(), 'private/docs');
     ensureDirExists(dir);
     cb(null, dir);
 };
 
-const toFilesDir = (req: Request, file: Express.Multer.File, cb: DestinationCallback): void => {
+const toFilesDir = (_req: Request, file: Express.Multer.File, cb: DestinationCallback): void => {
     const kind = isImage(file) ? 'images' : 'docs';
     const dir = path.join(process.cwd(), 'private/files', kind, file.fieldname);
     ensureDirExists(dir);
@@ -65,32 +76,25 @@ const toFilesDir = (req: Request, file: Express.Multer.File, cb: DestinationCall
 
 export const uploadImage = multer({
     storage: createStorage(toImagesDir),
-    fileFilter: (req, file, cb: FileFilterCallback) =>
-        isImage(file)
-            ? cb(null, true)
-            : cb(new Error('Only image files (jpeg, jpg, png, gif) are allowed')),
+    fileFilter: makeFileFilter(isImage, 'Only image files (jpeg, jpg, png, gif) are allowed'),
     limits: { fileSize: 5 * 1024 * 1024 },
 });
 
 export const uploadDocs = multer({
     storage: createStorage(toDocsDir),
-    fileFilter: (req, file, cb: FileFilterCallback) =>
-        isDocument(file)
-            ? cb(null, true)
-            : cb(new Error('Only document files (pdf, doc, docx, xls, xlsx) are allowed')),
+    fileFilter: makeFileFilter(isDocument, 'Only document files (pdf, doc, docx, xls, xlsx) are allowed'),
     limits: { fileSize: 5 * 1024 * 1024 },
 });
 
 export const uploadFiles = multer({
     storage: createStorage(toFilesDir),
-    fileFilter: (req, file, cb: FileFilterCallback) =>
-        isImage(file) || isDocument(file)
-            ? cb(null, true)
-            : cb(new Error('File type not allowed')),
+    fileFilter: makeFileFilter(
+        (file) => isImage(file) || isDocument(file),
+        'File type not allowed',
+    ),
     limits: { fileSize: 10 * 1024 * 1024 },
 });
 '@
-
 
 $express_project_multer_controller_content = @'
 import path from 'path';
@@ -98,15 +102,21 @@ import fs from 'fs';
 import type { Request, Response } from 'express';
 import { success, error } from '../services/response.service.js';
 
-export const getImage = (req: Request, res: Response): Response => {
-    const { filename } = req.params;
-    const filePath = path.join(process.cwd(), 'private/images', filename);
+export const getImage = (req: Request, res: Response): Response | void => {
+    const filename = req.params.filename;
+
+    if (typeof filename !== 'string' || !filename) {
+        return error(res, 'Filename is required', 400);
+    }
+
+    const safeName = path.basename(filename);
+    const filePath = path.join(process.cwd(), 'private/images', safeName);
 
     if (!fs.existsSync(filePath)) {
         return error(res, 'Image not found', 404);
     }
 
-    return res.sendFile(filePath);
+    res.sendFile(filePath);
 };
 
 export const updateImage = (req: Request, res: Response): Response => {
@@ -120,31 +130,32 @@ export const updateImage = (req: Request, res: Response): Response => {
 };
 '@
 
-
 $express_project_upload_router_content = @'
 import { Router } from 'express';
 import { getImage, updateImage } from '../../controllers/multer.controller.js';
 import { uploadImage } from '../../services/multer.service.js';
 
-export default () => {
-    const router = Router();
+const router = Router();
 
-    router.get('/image/:filename', getImage);
+router.get('/image/:filename', getImage);
 
-    router.put(
-        '/image/update',
-        uploadImage.single('image'),
-        updateImage,
-    );
+router.put(
+    '/image/update',
+    uploadImage.single('image'),
+    updateImage,
+);
 
-    return router;
-};
+export default router;
 '@
-
 
 function Express-Multer {
     if (-Not (Test-Path "package.json")) {
         Write-Host "package.json not found. Run this inside a Node.js project."
+        exit 1
+    }
+
+    if (-Not (Test-Path "app/services/response.service.ts")) {
+        Write-Host "response.service.ts not found. Run New-Express first to generate the base project."
         exit 1
     }
 
@@ -162,7 +173,15 @@ function Express-Multer {
 
     Set-Content "app/services/multer.service.ts" -Value $express_project_multer_service_content -Encoding UTF8
     Set-Content "app/controllers/multer.controller.ts" -Value $express_project_multer_controller_content -Encoding UTF8
-    Set-Content "app/routes/groups/multer.route.ts" -Value $express_project_upload_router_content -Encoding UTF8
+    Set-Content "app/routes/groups/multer.ts" -Value $express_project_upload_router_content -Encoding UTF8
+
+    $gitignore = ".gitignore"
+    if (Test-Path $gitignore) {
+        $content = Get-Content $gitignore -Raw
+        if ($content -notmatch "(?m)^private/?") {
+            Add-Content -Path $gitignore -Value "`nprivate"
+        }
+    }
 
     Write-Host "Formatting project code..."
     npm run format
@@ -171,7 +190,6 @@ function Express-Multer {
     Write-Host "File upload service is ready (images & documents)."
     Write-Host "Use /api/v1/multer/image/update to upload files."
 }
-
 
 function Setup-Express-Multer {
     Express-Multer

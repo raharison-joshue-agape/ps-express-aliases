@@ -1,175 +1,188 @@
-$express_project_tsconfig_contect = @'
-    {
-        "compilerOptions": {
-            "rootDir": "./",
-            "outDir": "./dist",
-            "allowImportingTsExtensions": true,
-            "noEmit": true,
+$express_project_tsconfig_content = @'
+{
+    "compilerOptions": {
+        "rootDir": ".",
+        "outDir": "./dist",
 
-            "module": "NodeNext",
-            "moduleResolution": "NodeNext",
-            "target": "ESNext",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "target": "ESNext",
+        "lib": ["ESNext"],
 
-            "types": ["node", "jest"],
+        "types": ["node", "jest"],
 
-            "strict": true,
-            "esModuleInterop": true,
-            "skipLibCheck": true,
+        "strict": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noFallthroughCasesInSwitch": true,
 
-            "noUncheckedIndexedAccess": true,
-            "verbatimModuleSyntax": true,
-            "isolatedModules": true,
-            "forceConsistentCasingInFileNames": true
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+
+        "noUncheckedIndexedAccess": true,
+        "verbatimModuleSyntax": true,
+        "isolatedModules": true,
+        "forceConsistentCasingInFileNames": true,
+
+        "sourceMap": true
+    },
+    "include": [
+        "main.ts",
+        "app.ts",
+        "app/**/*.ts",
+        "configs/**/*.ts",
+        "database/**/*.ts",
+        "tests/**/*.ts"
+    ]
+}
+'@
+
+$express_project_app_content = @'
+import express from 'express';
+import type { Application, Request, Response, NextFunction } from 'express';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yamljs';
+import path from 'path';
+import fs from 'fs';
+import cors from 'cors';
+import session from 'express-session';
+import cookieParser from 'cookie-parser';
+import basicAuth from 'express-basic-auth';
+import routes from './app/routes/index.js';
+import { config } from './configs/env.js';
+import { error } from './app/services/response.service.js';
+
+const app: Application = express();
+
+const docsDir = path.join(process.cwd(), 'docs');
+const swaggerDocument: Record<string, unknown> = {};
+
+if (fs.existsSync(docsDir)) {
+    const files = fs
+        .readdirSync(docsDir)
+        .filter((file) => file.endsWith('.yaml') || file.endsWith('.yml'));
+
+    const yamlContents = files.map(
+        (file) => YAML.load(path.join(docsDir, file)) as Record<string, unknown>,
+    );
+
+    Object.assign(swaggerDocument, ...yamlContents);
+
+    swaggerDocument.paths = Object.assign(
+        {},
+        ...yamlContents.map((doc) => doc.paths),
+    );
+    swaggerDocument.components = Object.assign(
+        {},
+        ...yamlContents.map((doc) => doc.components),
+    );
+}
+
+app.use(
+    cors({
+        origin: true,
+        allowedHeaders: ['Content-Type', 'Authorization'],
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        preflightContinue: false,
+        optionsSuccessStatus: 200,
+        credentials: true,
+    }),
+);
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+
+app.use(
+    session({
+        secret: config.sessionSecret,
+        resave: false,
+        saveUninitialized: true,
+        cookie: {
+            secure: config.nodeEnv === 'production',
+            httpOnly: true,
+            maxAge: 24 * 60 * 60 * 1000,
         },
-        "ts-node": {
-            "esm": true,
-            "experimentalSpecifierResolution": "node"
-        },
-        "include": ["app/**/*.ts", "tests/**/*.ts"]
-    }
+    }),
+);
 
+app.use(
+    '/api-docs',
+    basicAuth({
+        users: { [config.swaggerUser]: config.swaggerPassword },
+        challenge: true,
+        realm: 'Swagger Docs',
+    }),
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerDocument),
+);
+
+app.get('/', (_req: Request, res: Response) => {
+    res.send({ message: 'Bienvenue sur mon API en TypeScript !' });
+});
+
+app.use('/api', routes);
+
+app.use((_req: Request, res: Response) => {
+    error(res, 'Route not found', 404, { code: 'NOT_FOUND' });
+});
+
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled error:', err);
+    error(res, 'Internal server error', 500, { code: 'INTERNAL_ERROR' });
+});
+
+export default app;
 '@
 
 $express_project_main_content = @'
-    import express, { type Request, type Response, Application } from 'express';
-    import swaggerUi from 'swagger-ui-express';
-    import YAML from 'yamljs';
-    import path from 'path';
-    import fs from 'fs';
-    import cors from 'cors';
-    import session from 'express-session';
-    import cookieParser from 'cookie-parser';
-    import { fileURLToPath } from 'url';
-    import routes from './app/routes/index.ts';
-    import basicAuth from 'express-basic-auth';
-    import { config } from './configs/env.ts';
+import app from './app.js';
+import { config } from './configs/env.js';
 
-    const app: Application = express();
-
-    const __filename = fileURLToPath(import.meta.url);
-    const __dirname = path.dirname(__filename);
-
-    const docsDir = path.join(__dirname, 'docs');
-    let swaggerDocument: any = {};
-
-    if (fs.existsSync(docsDir)) {
-        const files = fs
-            .readdirSync(docsDir)
-            .filter((file) => file.endsWith('.yaml') || file.endsWith('.yml'));
-
-        const yamlContents = files.map((file) => {
-            return YAML.load(path.join(docsDir, file));
-        });
-
-        swaggerDocument = Object.assign({}, ...yamlContents);
-
-        swaggerDocument.paths = Object.assign(
-            {},
-            ...yamlContents.map((doc) => doc.paths),
-        );
-        swaggerDocument.components = Object.assign(
-            {},
-            ...yamlContents.map((doc) => doc.components),
-        );
-    }
-
-    app.use(
-        cors({
-            origin: true,
-            allowedHeaders: ['Content-Type', 'Authorization'],
-            methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-            preflightContinue: false,
-            optionsSuccessStatus: 200,
-            credentials: true,
-        }),
-    );
-
-    app.use(express.json());
-    app.use(express.urlencoded({ extended: true }));
-    app.use(cookieParser());
-
-    app.use(
-        session({
-            secret: config.sessionSecret,
-            resave: false,
-            saveUninitialized: true,
-            cookie: {
-                secure: config.nodeEnv === 'production',
-                httpOnly: true,
-                maxAge: 24 * 60 * 60 * 1000, // 24 heures
-            },
-        }),
-    );
-
-    app.use(
-        '/api-docs',
-        basicAuth({ users: { [config.swaggerUser]: config.swaggerPassword }, challenge: true, realm: 'Swagger Docs' }),
-        swaggerUi.serve,
-        swaggerUi.setup(swaggerDocument),
-    );
-
-    app.get('/', (req: Request, res: Response) => {
-        res.send({ message: 'Bienvenue sur mon API en TypeScript !' });
-    });
-
-    app.use('/api', routes);
-
-    app.listen(config.port, () => {
-        console.log(`Serveur : http://localhost:${config.port}`);
-        console.log(`Documentation : http://localhost:${config.port}/api-docs`);
-    });
-
+app.listen(config.port, () => {
+    console.log(`Serveur : http://localhost:${config.port}`);
+    console.log(`Documentation : http://localhost:${config.port}/api-docs`);
+});
 '@
 
 $express_project_jest_config_content = @'
-    const { createDefaultPreset } = require('ts-jest');
+/** @type {import('ts-jest').JestConfigWithTsJest} */
+module.exports = {
+    preset: 'ts-jest/presets/default-esm',
+    testEnvironment: 'node',
 
-    const tsJestTransformCfg = createDefaultPreset().transform;
+    extensionsToTreatAsEsm: ['.ts'],
 
-    /** @type {import('ts-jest').JestConfigWithTsJest} */
-    module.exports = {
-        preset: 'ts-jest/presets/default-esm',
-        testEnvironment: 'node',
+    moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'node'],
 
-        extensionsToTreatAsEsm: ['.ts'],
+    testPathIgnorePatterns: ['/node_modules/', '/dist/'],
 
-        moduleNameMapper: {
-            '^(\\.{1,2}/.*)\\.ts$': '$1',
-        },
+    moduleNameMapper: {
+        '^(\\.{1,2}/.*)\\.js$': '$1',
+    },
 
-        transform: {
-            '^.+\\.ts$': [
-                'ts-jest',
-                {
-                    useESM: true,
-                },
-            ],
-        },
-    };
-'@
-
-$express_project_sequelizerc_content = @'
-    const path = require('path');
-
-    module.exports = {
-    'config': path.resolve('configs', 'database.ts'),
-    'models-path': path.resolve('database', 'models'),
-    'seeders-path': path.resolve('database', 'seeders'),
-    'migrations-path': path.resolve('database', 'migrations')
-    };
+    transform: {
+        '^.+\\.ts$': [
+            'ts-jest',
+            {
+                useESM: true,
+            },
+        ],
+    },
+};
 '@
 
 $express_project_prettierrc_content = @'
-    {
-        "semi": true,
-        "trailingComma": "all",
-        "singleQuote": true,
-        "printWidth": 80,
-        "tabWidth": 4
-    }
+{
+    "semi": true,
+    "trailingComma": "all",
+    "singleQuote": true,
+    "printWidth": 80,
+    "tabWidth": 4
+}
 '@
 
-$express_project_prettierignore_contenct = @'
+$express_project_prettierignore_content = @'
 node_modules
 dist
 package-lock.json
@@ -207,26 +220,164 @@ DB_PORT=5432
 DIALECT=postgres
 '@
 
+$express_project_gitignore_content = @'
+node_modules
+dist
+coverage
+.env
+*.log
+.DS_Store
+private
+uploads
+'@
+
+$express_project_sequelize_cli_cjs_content = @'
+require('dotenv').config();
+
+const dialect = process.env.DIALECT || 'postgres';
+const defaultPort = dialect === 'mysql' ? 3306 : 5432;
+
+module.exports = {
+    development: {
+        username: process.env.DB_USER || 'postgres',
+        password: process.env.DB_PASSWORD || '',
+        database: process.env.DB_NAME || 'database_name',
+        host: process.env.DB_HOST || 'localhost',
+        port: parseInt(process.env.DB_PORT || defaultPort, 10),
+        dialect,
+    },
+    test: {
+        username: process.env.DB_USER || 'postgres',
+        password: process.env.DB_PASSWORD || '',
+        database: process.env.DB_NAME ? `${process.env.DB_NAME}_test` : 'database_test',
+        host: process.env.DB_HOST || 'localhost',
+        port: parseInt(process.env.DB_PORT || defaultPort, 10),
+        dialect,
+        logging: false,
+    },
+    production: {
+        username: process.env.DB_USER || 'postgres',
+        password: process.env.DB_PASSWORD || '',
+        database: process.env.DB_NAME ? `${process.env.DB_NAME}_prod` : 'database_prod',
+        host: process.env.DB_HOST || 'localhost',
+        port: parseInt(process.env.DB_PORT || defaultPort, 10),
+        dialect,
+        logging: false,
+    },
+};
+'@
+
+$express_project_readme_sequelize_content = @'
+# Sequelize CLI Commands
+
+This project uses Sequelize ORM (TypeScript). Here is a complete list of all useful commands for database management, migrations, seeds, and models.
+
+---
+
+## Database Management
+
+### Create database:
+
+```bash
+npm run db:create
+```
+
+### Drop database:
+
+```bash
+npm run db:drop
+```
+
+---
+
+## Migrations
+
+### Run all pending migrations:
+
+```bash
+npm run db:migrate
+```
+
+### Undo last migration:
+
+```bash
+npm run db:migrate:fresh
+```
+
+### Undo all migrations (reset database):
+
+```bash
+npm run db:migrate:fresh:all
+```
+
+### Generate a new migration file:
+
+```bash
+npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations migration:generate --name add-column-to-users
+```
+
+---
+
+## Models
+
+### Generate a new model with migration:
+
+```bash
+npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --models-path database/models --migrations-path database/migrations model:generate --name User --attributes name:string,email:string
+```
+
+---
+
+## Seeds
+
+### Run all seed files:
+
+```bash
+npm run db:seed
+```
+
+### Undo last seed:
+
+```bash
+npm run db:seed:fresh
+```
+
+### Undo all seeds:
+
+```bash
+npm run db:seed:fresh:all
+```
+
+### Generate a new seed file:
+
+```bash
+npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders seed:generate --name user_seeder
+```
+'@
+
 $express_project_tests_index_content = @'
-import express from 'express';
-import routes from '../app/routes/index.ts';
-
-const app = express();
-app.use(express.json());
-
-app.use('/api', routes);
+import app from '../app.js';
 
 export default app;
 '@
 
 $express_project_tests_example_content = @'
 import request from 'supertest';
-import app from './index.ts';
-import { sequelize } from '../database/models/index.ts';
+import app from './index.js';
+import { sequelize } from '../database/models/index.js';
 
 describe('User API Tests', () => {
     afterAll(async () => {
         await sequelize.close();
+    });
+
+    describe('GET /', () => {
+        it('doit retourner le message de bienvenue (200)', async () => {
+            const response = await request(app).get('/');
+
+            expect(response.statusCode).toBe(200);
+            expect(response.body.message).toBeDefined();
+        });
     });
 
     describe('GET /api/v1/users', () => {
@@ -234,12 +385,13 @@ describe('User API Tests', () => {
             const response = await request(app).get('/api/v1/users');
 
             expect(response.statusCode).toBe(200);
-            expect(Array.isArray(response.body)).toBe(true);
+            expect(response.body.success).toBe(true);
+            expect(Array.isArray(response.body.data)).toBe(true);
 
-            if (response.body.length > 0) {
-                expect(response.body[0]).toHaveProperty('id');
-                expect(response.body[0]).toHaveProperty('name');
-                expect(response.body[0]).toHaveProperty('email');
+            if (response.body.data.length > 0) {
+                expect(response.body.data[0]).toHaveProperty('id');
+                expect(response.body.data[0]).toHaveProperty('name');
+                expect(response.body.data[0]).toHaveProperty('email');
             }
         });
     });
@@ -258,9 +410,10 @@ describe('User API Tests', () => {
                 .send(newUser);
 
             expect(response.statusCode).toBe(201);
-            expect(response.body).toHaveProperty('id');
-            expect(response.body.name).toBe(newUser.name);
-            expect(response.body.email).toBe(newUser.email);
+            expect(response.body.success).toBe(true);
+            expect(response.body.data).toHaveProperty('id');
+            expect(response.body.data.name).toBe(newUser.name);
+            expect(response.body.data.email).toBe(newUser.email);
         });
 
         it("doit échouer si l'email est déjà utilisé (400)", async () => {
@@ -274,7 +427,8 @@ describe('User API Tests', () => {
                 .send(duplicateUser);
 
             expect(response.statusCode).toBe(400);
-            expect(response.body).toHaveProperty('error');
+            expect(response.body.success).toBe(false);
+            expect(response.body.message).toBeDefined();
         });
 
         it("doit échouer si le format de l'email est invalide (400)", async () => {
@@ -302,8 +456,16 @@ describe('User API Tests', () => {
             expect(response.statusCode).toBe(400);
         });
     });
-});
 
+    describe('Routes inconnues', () => {
+        it('doit retourner 404 sur une route inexistante', async () => {
+            const response = await request(app).get('/api/v1/unknown');
+
+            expect(response.statusCode).toBe(404);
+            expect(response.body.success).toBe(false);
+        });
+    });
+});
 '@
 
 $express_project_docs_main_yaml_content = @'
@@ -437,11 +599,10 @@ components:
                             message:
                                 type: string
                                 example: Erreur serveur
-
 '@
 
 $express_project_database_migrations_user_content = @'
-import { QueryInterface, DataTypes } from 'sequelize';
+import { DataTypes, type QueryInterface } from 'sequelize';
 
 /** @type {import('sequelize-cli').Migration} */
 export async function up(queryInterface: QueryInterface) {
@@ -464,12 +625,12 @@ export async function up(queryInterface: QueryInterface) {
         createdAt: {
             allowNull: false,
             type: DataTypes.DATE,
-            defaultValue: new Date(),
+            defaultValue: DataTypes.NOW,
         },
         updatedAt: {
             allowNull: false,
             type: DataTypes.DATE,
-            defaultValue: new Date(),
+            defaultValue: DataTypes.NOW,
         },
     });
 }
@@ -477,62 +638,24 @@ export async function up(queryInterface: QueryInterface) {
 export async function down(queryInterface: QueryInterface) {
     await queryInterface.dropTable('Users');
 }
+
+export default { up, down };
 '@
 
 $express_project_database_models_index_content = @'
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath, pathToFileURL } from 'url';
 import { Sequelize, DataTypes } from 'sequelize';
-import databaseConfig from '../../configs/database.ts';
-import { config as envConfig } from '../../configs/env.ts';
+import databaseConfig from '../../configs/database.js';
+import { config as envConfig } from '../../configs/env.js';
+import defineUser from './user.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const basename = path.basename(__filename);
-
-const env = envConfig.nodeEnv || 'development';
-// @ts-ignore
+const env = envConfig.nodeEnv;
 const config = databaseConfig[env];
 
-const db: any = {};
+const sequelize = new Sequelize(config);
 
-const sequelize = new Sequelize(
-    config.database,
-    config.username,
-    config.password,
-    config,
-);
+const User = defineUser(sequelize, DataTypes);
 
-const files = fs.readdirSync(__dirname).filter((file) => {
-    return (
-        file.indexOf('.') !== 0 &&
-        file !== basename &&
-        (file.slice(-3) === '.ts' || file.slice(-3) === '.js') &&
-        file.indexOf('.test.ts') === -1
-    );
-});
-
-for (const file of files) {
-    const filePath = path.join(__dirname, file);
-    const fileUrl = pathToFileURL(filePath).href;
-
-    const modelModule = await import(fileUrl);
-
-    if (typeof modelModule.default === 'function') {
-        const model = modelModule.default(sequelize, DataTypes);
-        db[model.name] = model;
-    }
-}
-
-Object.keys(db).forEach((modelName) => {
-    if (db[modelName].associate) {
-        db[modelName].associate(db);
-    }
-});
-
-db.sequelize = sequelize;
-db.Sequelize = Sequelize;
+const db = { User, sequelize, Sequelize };
 
 export { sequelize, Sequelize };
 export default db;
@@ -576,12 +699,20 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
                 unique: true,
                 validate: { isEmail: true },
             },
-            createdAt: dataTypes.DATE,
-            updatedAt: dataTypes.DATE,
+            createdAt: {
+                type: dataTypes.DATE,
+                allowNull: false,
+            },
+            updatedAt: {
+                type: dataTypes.DATE,
+                allowNull: false,
+            },
         },
         {
             sequelize,
             modelName: 'User',
+            tableName: 'Users',
+            timestamps: true,
         },
     );
 
@@ -590,47 +721,50 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
 '@
 
 $express_project_database_seeds_user_content = @'
-import { QueryInterface } from 'sequelize';
+import type { QueryInterface } from 'sequelize';
 
-export default {
-    up: async (queryInterface: QueryInterface) => {
-        await queryInterface.bulkInsert(
-            'Users',
-            [
-                {
-                    name: 'John Doe',
-                    email: 'john@example.com',
-                    createdAt: new Date(),
-                    updatedAt: new Date(),
-                },
-                {
-                    name: 'Jane Smith',
-                    email: 'jane@example.com',
-                    createdAt: new Date(),
-                    updatedAt: new Date(),
-                },
-            ],
-            {},
-        );
-    },
+export async function up(queryInterface: QueryInterface) {
+    await queryInterface.bulkInsert(
+        'Users',
+        [
+            {
+                name: 'John Doe',
+                email: 'john@example.com',
+                createdAt: new Date(),
+                updatedAt: new Date(),
+            },
+            {
+                name: 'Jane Smith',
+                email: 'jane@example.com',
+                createdAt: new Date(),
+                updatedAt: new Date(),
+            },
+        ],
+        {},
+    );
+}
 
-    down: async (queryInterface: QueryInterface) => {
-        await queryInterface.bulkDelete('Users', {}, {});
-    },
-};
+export async function down(queryInterface: QueryInterface) {
+    await queryInterface.bulkDelete('Users', {}, {});
+}
+
+export default { up, down };
 '@
 
 $express_project_configs_database_content = @'
-import { config as env } from './env.ts';
+import { config as env } from './env.js';
+import type { Dialect, Options } from 'sequelize';
 
-const databaseConfig = {
+type Environment = 'development' | 'test' | 'production';
+
+const databaseConfig: Record<Environment, Options> = {
     development: {
         username: env.db.user,
         password: env.db.password,
         database: env.db.name,
         host: env.db.host,
         port: env.db.port,
-        dialect: env.db.dialect,
+        dialect: env.db.dialect as Dialect,
     },
     test: {
         username: env.db.user,
@@ -638,7 +772,7 @@ const databaseConfig = {
         database: 'database_test',
         host: env.db.host,
         port: env.db.port,
-        dialect: env.db.dialect,
+        dialect: env.db.dialect as Dialect,
         logging: false,
     },
     production: {
@@ -647,7 +781,7 @@ const databaseConfig = {
         database: 'database_prod',
         host: env.db.host,
         port: env.db.port,
-        dialect: env.db.dialect,
+        dialect: env.db.dialect as Dialect,
         logging: false,
     },
 };
@@ -660,9 +794,35 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-export const config = {
-    port: process.env.PORT || 3000,
-    nodeEnv: process.env.NODE_ENV || 'development',
+type NodeEnv = 'development' | 'test' | 'production';
+type DialectName = 'mysql' | 'postgres' | 'sqlite' | 'mariadb' | 'mssql';
+
+interface DatabaseEnv {
+    name: string;
+    user: string;
+    password: string;
+    host: string;
+    port: number;
+    dialect: DialectName;
+}
+
+interface EnvConfig {
+    port: number;
+    nodeEnv: NodeEnv;
+    sessionSecret: string;
+    swaggerUser: string;
+    swaggerPassword: string;
+    db: DatabaseEnv;
+}
+
+const parsePort = (value: string | undefined, fallback: number): number => {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+export const config: EnvConfig = {
+    port: parsePort(process.env.PORT, 3000),
+    nodeEnv: (process.env.NODE_ENV as NodeEnv) || 'development',
     sessionSecret: process.env.SESSION_SECRET || 'session-secret-key',
     swaggerUser: process.env.SWAGGER_USER || 'admin',
     swaggerPassword: process.env.SWAGGER_PASSWORD || 'admin@2026',
@@ -671,36 +831,76 @@ export const config = {
         user: process.env.DB_USER || 'postgres',
         password: process.env.DB_PASSWORD || '',
         host: process.env.DB_HOST || 'localhost',
-        port: parseInt(process.env.DB_PORT || '5432', 10),
-        dialect: process.env.DIALECT || 'postgres',
+        port: parsePort(process.env.DB_PORT, 5432),
+        dialect: (process.env.DIALECT as DialectName) || 'postgres',
     },
 };
 '@
 
+$express_project_app_services_response_content = @'
+import type { Response } from 'express';
+
+export interface SuccessResponse<T> {
+    success: true;
+    message: string;
+    data: T;
+}
+
+export interface ErrorResponse {
+    success: false;
+    message: string;
+    details?: unknown;
+}
+
+export const success = <T>(
+    res: Response,
+    data: T,
+    message = 'Success',
+    statusCode = 200,
+): Response =>
+    res.status(statusCode).json({
+        success: true,
+        message,
+        data,
+    });
+
+export const error = (
+    res: Response,
+    message: string,
+    statusCode = 500,
+    details?: unknown,
+): Response =>
+    res.status(statusCode).json({
+        success: false,
+        message,
+        ...(details !== undefined ? { details } : {}),
+    });
+'@
+
 $express_project_app_controllers_user_controller_content = @'
 import type { Request, Response } from 'express';
-import UserRepository from '../repositories/UserRepository.ts';
+import UserRepository from '../repositories/UserRepository.js';
+import { success, error } from '../services/response.service.js';
 
 export class UserController {
-    public async getAllUsers(_: Request, res: Response): Promise<void> {
+    public async getAllUsers(_req: Request, res: Response): Promise<Response> {
         try {
             const users = await UserRepository.findAll();
-            res.status(200).json(users);
-        } catch (error: any) {
-            console.error('Erreur GET Users:', error.message);
-            res.status(500).json({
-                message: 'Erreur serveur',
-                details: error.message,
-            });
+            return success(res, users, 'Users retrieved successfully');
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Unknown error';
+            console.error('Error GET Users:', message);
+            return error(res, 'Server error', 500, { code: 'FETCH_USERS_FAILED' });
         }
     }
 
-    public async createUser(req: Request, res: Response) {
+    public async createUser(req: Request, res: Response): Promise<Response> {
         try {
             const newUser = await UserRepository.create(req.body);
-            res.status(201).json(newUser);
-        } catch (error: any) {
-            res.status(400).json({ error: error.message });
+            return success(res, newUser, 'User created successfully', 201);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Unknown error';
+            return error(res, message, 400, { code: 'CREATE_USER_FAILED' });
         }
     }
 }
@@ -710,6 +910,11 @@ export const userController = new UserController();
 
 $express_project_app_repositories_base_repository_content = @'
 import { Model, type ModelStatic } from 'sequelize';
+import type {
+    Attributes,
+    CreationAttributes,
+    WhereOptions,
+} from 'sequelize';
 
 export abstract class BaseRepository<T extends Model> {
     protected model: ModelStatic<T>;
@@ -726,27 +931,31 @@ export abstract class BaseRepository<T extends Model> {
         return await this.model.findByPk(id);
     }
 
-    async create(data: any): Promise<T> {
+    async findByWhere(where: WhereOptions<T>): Promise<T | null> {
+        return await this.model.findOne({ where });
+    }
+
+    async create(data: CreationAttributes<T>): Promise<T> {
         return await this.model.create(data);
     }
 
-    async update(id: number, data: Partial<any>): Promise<[number]> {
+    async update(id: number, data: Partial<Attributes<T>>): Promise<[number]> {
         return await this.model.update(data, {
-            where: { id } as any,
+            where: { id } as unknown as WhereOptions<T>,
         });
     }
 
     async delete(id: number): Promise<number> {
         return await this.model.destroy({
-            where: { id } as any,
+            where: { id } as unknown as WhereOptions<T>,
         });
     }
 }
 '@
 
 $express_project_app_repository_user_repository_content = @'
-import { BaseRepository } from './BaseRepository.ts';
-import db from '../../database/models/index.ts';
+import { BaseRepository } from './BaseRepository.js';
+import db from '../../database/models/index.js';
 
 type UserInstance = InstanceType<typeof db.User>;
 
@@ -756,9 +965,7 @@ export class UserRepository extends BaseRepository<UserInstance> {
     }
 
     async findByEmail(email: string): Promise<UserInstance | null> {
-        return await this.model.findOne({
-            where: { email },
-        });
+        return await this.findByWhere({ email });
     }
 }
 
@@ -767,7 +974,7 @@ export default new UserRepository();
 
 $express_project_app_routes_v1_user_content = @'
 import { Router } from 'express';
-import { userController } from '../../controllers/user.controller.ts';
+import { userController } from '../../controllers/user.controller.js';
 
 const router = Router();
 
@@ -779,7 +986,7 @@ export default router;
 
 $express_project_app_routes_index_content = @'
 import { Router } from 'express';
-import v1Routes from './v1/user.ts';
+import v1Routes from './v1/user.js';
 
 const router = Router();
 
@@ -799,9 +1006,9 @@ function New-Express {
 
     New-Item -ItemType Directory -Path $PROJECT_NAME -Force | Out-Null
     Set-Location $PROJECT_NAME
-    
+
     Write-Host "Initializing Node project"
-    npm init
+    npm init -y
 
     Write-Host "`n--- Database Selection ---" -ForegroundColor Cyan
     Write-Host "1. MySQL / MariaDB"
@@ -812,26 +1019,26 @@ function New-Express {
     switch ($DB_CHOICE) {
         "1" {
             Write-Host "Installing dependencies (Production)"
-            npm install dotenv express merge-yaml swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize mysql2
+            npm install dotenv express swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize mysql2
             Set-Content ".env" -Value $express_project_env_example_mysql_content -Encoding UTF8
             Set-Content ".env.example" -Value $express_project_env_example_mysql_content -Encoding UTF8
         }
         "2" {
             Write-Host "Installing dependencies (Production)"
-            npm install dotenv express merge-yaml swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize pg pg-hstore
+            npm install dotenv express swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize pg pg-hstore
             Set-Content ".env" -Value $express_project_env_example_postgres_content -Encoding UTF8
             Set-Content ".env.example" -Value $express_project_env_example_postgres_content -Encoding UTF8
         }
         default {
             Write-Host "Invalid choice. Using PostgreSQL by default."
-            npm install dotenv express merge-yaml swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize pg pg-hstore
+            npm install dotenv express swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth sequelize pg pg-hstore
             Set-Content ".env" -Value $express_project_env_example_postgres_content -Encoding UTF8
             Set-Content ".env.example" -Value $express_project_env_example_postgres_content -Encoding UTF8
         }
     }
 
     Write-Host "Installing dependencies (Development)"
-    npm install -D @types/express @types/jest @types/node @types/supertest @types/swagger-ui-express @types/yamljs copyfiles jest prettier rimraf supertest ts-jest ts-node-dev tsx typescript @types/cors @types/express-session @types/cookie-parser @types/validator sequelize-cli
+    npm install -D @types/express @types/jest @types/node @types/supertest @types/swagger-ui-express @types/yamljs @types/cors @types/express-session @types/cookie-parser @types/validator copyfiles jest prettier rimraf supertest ts-jest tsx typescript@^5.9.3 sequelize-cli
 
     $dirs = @(
         "app/controllers",
@@ -839,31 +1046,34 @@ function New-Express {
         "app/routes/v1",
         "app/services",
         "configs",
+        "database/models",
+        "database/migrations",
+        "database/seeders",
         "tests",
         "docs"
     )
     foreach ($d in $dirs) { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } }
-    
-    Set-Content "tsconfig.json" -Value $express_project_tsconfig_contect -Encoding UTF8
+
+    Set-Content "tsconfig.json" -Value $express_project_tsconfig_content -Encoding UTF8
+    Set-Content "app.ts" -Value $express_project_app_content -Encoding UTF8
     Set-Content "main.ts" -Value $express_project_main_content -Encoding UTF8
     Set-Content "jest.config.cjs" -Value $express_project_jest_config_content -Encoding UTF8
-    Set-Content ".sequelizerc" -Value $express_project_sequelizerc_content -Encoding UTF8
+    Set-Content ".gitignore" -Value $express_project_gitignore_content -Encoding UTF8
     Set-Content ".prettierrc" -Value $express_project_prettierrc_content -Encoding UTF8
-    Set-Content ".prettierignore" -Value $express_project_prettierignore_contenct -Encoding UTF8
+    Set-Content ".prettierignore" -Value $express_project_prettierignore_content -Encoding UTF8
     Set-Content "tests/index.ts" -Value $express_project_tests_index_content -Encoding UTF8
     Set-Content "tests/user.test.ts" -Value $express_project_tests_example_content -Encoding UTF8
     Set-Content "docs/main.yaml" -Value $express_project_docs_main_yaml_content -Encoding UTF8
     Set-Content "configs/env.ts" -Value $express_project_configs_env_content -Encoding UTF8
+    Set-Content "configs/database.ts" -Value $express_project_configs_database_content -Encoding UTF8
+    Set-Content "app/services/response.service.ts" -Value $express_project_app_services_response_content -Encoding UTF8
     Set-Content "app/controllers/user.controller.ts" -Value $express_project_app_controllers_user_controller_content -Encoding UTF8
     Set-Content "app/repositories/BaseRepository.ts" -Value $express_project_app_repositories_base_repository_content -Encoding UTF8
     Set-Content "app/repositories/UserRepository.ts" -Value $express_project_app_repository_user_repository_content -Encoding UTF8
     Set-Content "app/routes/v1/user.ts" -Value $express_project_app_routes_v1_user_content -Encoding UTF8
     Set-Content "app/routes/index.ts" -Value $express_project_app_routes_index_content -Encoding UTF8
 
-    npx sequelize-cli init
-
-    Remove-Item "database/models/index.js" -Force -ErrorAction SilentlyContinue
-    Set-Content "configs/database.ts" -Value $express_project_configs_database_content -Encoding UTF8
+    Set-Content "configs/sequelize-cli.cjs" -Value $express_project_sequelize_cli_cjs_content -Encoding UTF8
     Set-Content "database/migrations/1-create-user.ts" -Value $express_project_database_migrations_user_content -Encoding UTF8
     Set-Content "database/models/index.ts" -Value $express_project_database_models_index_content -Encoding UTF8
     Set-Content "database/models/user.ts" -Value $express_project_database_models_user_content -Encoding UTF8
@@ -872,6 +1082,7 @@ function New-Express {
     npm pkg set main="main.ts"
     npm pkg set type="module"
     npm pkg set scripts.dev="tsx watch main.ts"
+    npm pkg set scripts.typecheck="tsc --noEmit"
     npm pkg set scripts.clean="rimraf dist"
     npm pkg set scripts.build="npm run clean && npx tsc && npx copyfiles -u 0 docs/*.yaml dist/"
     npm pkg set scripts.start="node dist/main.js"
@@ -880,18 +1091,19 @@ function New-Express {
     npm pkg set scripts.test="node --experimental-vm-modules node_modules/jest/bin/jest.js --forceExit"
     npm pkg set scripts.test:watch="npm test -- --watchAll"
     npm pkg set scripts.test:cov="npm test -- --coverage"
-    npm pkg set scripts.db:create="npx sequelize-cli db:create"
-    npm pkg set scripts.db:drop="npx sequelize-cli db:drop"
-    npm pkg set scripts.db:migrate="npx sequelize-cli db:migrate"
-    npm pkg set scripts.db:migrate:fresh="npx sequelize-cli db:migrate:undo"
-    npm pkg set scripts.db:migrate:fresh:all="npx sequelize-cli db:migrate:undo:all"
-    npm pkg set scripts.db:seed="npx sequelize-cli db:seed:all"
-    npm pkg set scripts.db:seed:fresh="npx sequelize-cli db:seed:undo"
-    npm pkg set scripts.db:seed:fresh:all="npx sequelize-cli db:seed:undo:all"
-    
+    npm pkg set scripts.db:create="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:create"
+    npm pkg set scripts.db:drop="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:drop"
+    npm pkg set scripts.db:migrate="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate"
+    npm pkg set scripts.db:migrate:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo"
+    npm pkg set scripts.db:migrate:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo:all"
+    npm pkg set scripts.db:seed="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:all"
+    npm pkg set scripts.db:seed:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo"
+    npm pkg set scripts.db:seed:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo:all"
+    Set-Content "README_SEQUELIZE.md" -Value $express_project_readme_sequelize_content -Encoding UTF8
+
     Write-Host "Formatting project code..."
     npm run format
-    
+
     $GIT = Read-Host "Would you like to initialize Git? (Y/N)"
     if ($GIT.Trim() -match '^[Yy]') {
         git init
@@ -900,4 +1112,16 @@ function New-Express {
     }
 
     Write-Host "Project setup done! Happy coding"
+}
+
+function New-Express-Project {
+    New-Express @args
+}
+
+function Create-Express {
+    New-Express @args
+}
+
+function Create-Express-Project {
+    New-Express @args
 }

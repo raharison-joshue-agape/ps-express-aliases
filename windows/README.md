@@ -124,7 +124,7 @@ Get-Help New-Express     # afficher les paramètres et exemples
 New-Express myapp
 ```
 
-Initialise le projet Node (`npm init`), installe les dépendances, et génère l'arborescence TypeScript complète (`main.ts`, `app/routes/v1/...`, `app/controllers`, `app/repositories`, `app/services`, `configs/`, `database/`, `tests/`, `docs/`, `tsconfig.json`, `jest.config.cjs`, `.env`, `.env.example`, `.prettierrc`).
+Initialise le projet Node (`npm init -y`), installe les dépendances, et génère l'arborescence TypeScript complète (`app.ts`, `main.ts`, `app/routes/v1/...`, `app/controllers`, `app/repositories`, `app/services`, `configs/`, `database/`, `tests/`, `docs/`, `tsconfig.json`, `jest.config.cjs`, `.env`, `.env.example`, `.prettierrc`).
 
 Au moment du scaffold, une **sélection interactive de la base de données** est proposée :
 
@@ -145,7 +145,7 @@ Au moment du scaffold, une **sélection interactive de la base de données** est
 Express-Auth
 ```
 
-Installe `bcrypt`, `jsonwebtoken` et `uuid`, crée les dossiers `app/services` et `app/middlewares`, et génère :
+Installe `bcrypt` et `jsonwebtoken`, crée les dossiers `app/services` et `app/middlewares`, et génère :
 
 - `app/services/auth.service.ts` — `PasswordService` (hash/compare bcrypt, 10 rounds) et `JwtService` (`accessToken` 15 min, `refreshToken` 1 jour ou 7 jours si « remember me »)
 - `app/middlewares/auth.middleware.ts` — `authMiddleware` (en-tête `Bearer`, codes d'erreur structurés `AUTH_HEADER_MISSING`, `TOKEN_EXPIRED`, `INVALID_TOKEN`, ...)
@@ -188,7 +188,7 @@ Installe `multer`, crée l'arborescence de stockage (`private/images`, `private/
 
 - `app/services/multer.service.ts` — `uploadImage` (jpeg/jpg/png/gif, 5 Mo), `uploadDocs` (pdf/doc/docx/xls/xlsx, 5 Mo), `uploadFiles` (mixte, 10 Mo)
 - `app/controllers/multer.controller.ts` — `getImage` + `updateImage`
-- `app/routes/groups/multer.route.ts` — route groupée montée sous `/api/v1/multer`
+- `app/routes/groups/multer.ts` — route groupée montée sous `/api/v1/multer`
 
 | Endpoint | Description |
 |---|---|

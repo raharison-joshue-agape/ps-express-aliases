@@ -83,19 +83,17 @@ EOF
     esac
 
     echo "Installing dependencies (Development)"
-    npm install -D @types/express @types/jest @types/node @types/supertest @types/swagger-ui-express @types/yamljs copyfiles jest prettier rimraf supertest ts-jest ts-node-dev tsx typescript @types/cors @types/express-session @types/cookie-parser @types/validator sequelize-cli
+    npm install -D @types/express @types/jest @types/node @types/supertest @types/swagger-ui-express @types/yamljs copyfiles jest prettier rimraf supertest ts-jest ts-node-dev tsx typescript@^5.9.3 @types/cors @types/express-session @types/cookie-parser @types/validator sequelize-cli
 
-    for d in app/controllers app/repositories app/routes/v1 app/services configs tests docs; do
+    for d in app/controllers app/repositories app/routes/v1 app/services configs database/models database/migrations database/seeders tests docs; do
         mkdir -p "$d"
     done
 
     cat > "tsconfig.json" <<'EOF'
 {
     "compilerOptions": {
-        "rootDir": "./",
+        "rootDir": ".",
         "outDir": "./dist",
-        "allowImportingTsExtensions": true,
-        "noEmit": true,
 
         "module": "NodeNext",
         "moduleResolution": "NodeNext",
@@ -112,16 +110,18 @@ EOF
         "isolatedModules": true,
         "forceConsistentCasingInFileNames": true
     },
-    "ts-node": {
-        "esm": true,
-        "experimentalSpecifierResolution": "node"
-    },
-    "include": ["app/**/*.ts", "tests/**/*.ts"]
+    "include": [
+        "main.ts",
+        "app/**/*.ts",
+        "configs/**/*.ts",
+        "database/**/*.ts",
+        "tests/**/*.ts"
+    ]
 }
 EOF
 
     cat > "main.ts" <<'EOF'
-import express, { type Request, type Response, Application } from 'express';
+import express, { type Request, type Response, type Application } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yamljs';
 import path from 'path';
@@ -130,9 +130,9 @@ import cors from 'cors';
 import session from 'express-session';
 import cookieParser from 'cookie-parser';
 import { fileURLToPath } from 'url';
-import routes from './app/routes/index.ts';
+import routes from './app/routes/index.js';
 import basicAuth from 'express-basic-auth';
-import { config } from './configs/env.ts';
+import { config } from './configs/env.js';
 
 const app: Application = express();
 
@@ -211,10 +211,6 @@ app.listen(config.port, () => {
 EOF
 
     cat > "jest.config.cjs" <<'EOF'
-const { createDefaultPreset } = require('ts-jest');
-
-const tsJestTransformCfg = createDefaultPreset().transform;
-
 /** @type {import('ts-jest').JestConfigWithTsJest} */
 module.exports = {
     preset: 'ts-jest/presets/default-esm',
@@ -222,8 +218,12 @@ module.exports = {
 
     extensionsToTreatAsEsm: ['.ts'],
 
+    moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'node'],
+
+    testPathIgnorePatterns: ['/node_modules/', '/dist/'],
+
     moduleNameMapper: {
-        '^(\\.{1,2}/.*)\\.ts$': '$1',
+        '^(\\.{1,2}/.*)\\.js$': '$1',
     },
 
     transform: {
@@ -237,15 +237,13 @@ module.exports = {
 };
 EOF
 
-    cat > ".sequelizerc" <<'EOF'
-const path = require('path');
-
-module.exports = {
-'config': path.resolve('configs', 'database.ts'),
-'models-path': path.resolve('database', 'models'),
-'seeders-path': path.resolve('database', 'seeders'),
-'migrations-path': path.resolve('database', 'migrations')
-};
+    cat > ".gitignore" <<'EOF'
+node_modules
+dist
+coverage
+.env
+*.log
+.DS_Store
 EOF
 
     cat > ".prettierrc" <<'EOF'
@@ -264,9 +262,45 @@ dist
 package-lock.json
 EOF
 
+    cat > "configs/sequelize-cli.cjs" <<'EOF'
+require('dotenv').config();
+
+const dialect = process.env.DIALECT || 'postgres';
+const defaultPort = dialect === 'mysql' ? 3306 : 5432;
+
+module.exports = {
+    development: {
+        username: process.env.DB_USER || 'postgres',
+        password: process.env.DB_PASSWORD || '',
+        database: process.env.DB_NAME || 'database_name',
+        host: process.env.DB_HOST || 'localhost',
+        port: parseInt(process.env.DB_PORT || defaultPort, 10),
+        dialect,
+    },
+    test: {
+        username: process.env.DB_USER || 'postgres',
+        password: process.env.DB_PASSWORD || '',
+        database: process.env.DB_NAME ? `${process.env.DB_NAME}_test` : 'database_test',
+        host: process.env.DB_HOST || 'localhost',
+        port: parseInt(process.env.DB_PORT || defaultPort, 10),
+        dialect,
+        logging: false,
+    },
+    production: {
+        username: process.env.DB_USER || 'postgres',
+        password: process.env.DB_PASSWORD || '',
+        database: process.env.DB_NAME ? `${process.env.DB_NAME}_prod` : 'database_prod',
+        host: process.env.DB_HOST || 'localhost',
+        port: parseInt(process.env.DB_PORT || defaultPort, 10),
+        dialect,
+        logging: false,
+    },
+};
+EOF
+
     cat > "tests/index.ts" <<'EOF'
 import express from 'express';
-import routes from '../app/routes/index.ts';
+import routes from '../app/routes/index.js';
 
 const app = express();
 app.use(express.json());
@@ -278,8 +312,8 @@ EOF
 
     cat > "tests/user.test.ts" <<'EOF'
 import request from 'supertest';
-import app from './index.ts';
-import { sequelize } from '../database/models/index.ts';
+import app from './index.js';
+import { sequelize } from '../database/models/index.js';
 
 describe('User API Tests', () => {
     afterAll(async () => {
@@ -519,7 +553,7 @@ EOF
 
     cat > "app/controllers/user.controller.ts" <<'EOF'
 import type { Request, Response } from 'express';
-import UserRepository from '../repositories/UserRepository.ts';
+import UserRepository from '../repositories/UserRepository.js';
 
 export class UserController {
     public async getAllUsers(_: Request, res: Response): Promise<void> {
@@ -585,8 +619,8 @@ export abstract class BaseRepository<T extends Model> {
 EOF
 
     cat > "app/repositories/UserRepository.ts" <<'EOF'
-import { BaseRepository } from './BaseRepository.ts';
-import db from '../../database/models/index.ts';
+import { BaseRepository } from './BaseRepository.js';
+import db from '../../database/models/index.js';
 
 type UserInstance = InstanceType<typeof db.User>;
 
@@ -607,7 +641,7 @@ EOF
 
     cat > "app/routes/v1/user.ts" <<'EOF'
 import { Router } from 'express';
-import { userController } from '../../controllers/user.controller.ts';
+import { userController } from '../../controllers/user.controller.js';
 
 const router = Router();
 
@@ -619,7 +653,7 @@ EOF
 
     cat > "app/routes/index.ts" <<'EOF'
 import { Router } from 'express';
-import v1Routes from './v1/user.ts';
+import v1Routes from './v1/user.js';
 
 const router = Router();
 
@@ -628,12 +662,9 @@ router.use('/v1', v1Routes);
 export default router;
 EOF
 
-    npx sequelize-cli init
-
-    rm -f "database/models/index.js"
-
     cat > "configs/database.ts" <<'EOF'
-import { config as env } from './env.ts';
+import { config as env } from './env.js';
+import type { Dialect } from 'sequelize';
 
 const databaseConfig = {
     development: {
@@ -642,7 +673,7 @@ const databaseConfig = {
         database: env.db.name,
         host: env.db.host,
         port: env.db.port,
-        dialect: env.db.dialect,
+        dialect: env.db.dialect as Dialect,
     },
     test: {
         username: env.db.user,
@@ -650,7 +681,7 @@ const databaseConfig = {
         database: 'database_test',
         host: env.db.host,
         port: env.db.port,
-        dialect: env.db.dialect,
+        dialect: env.db.dialect as Dialect,
         logging: false,
     },
     production: {
@@ -659,7 +690,7 @@ const databaseConfig = {
         database: 'database_prod',
         host: env.db.host,
         port: env.db.port,
-        dialect: env.db.dialect,
+        dialect: env.db.dialect as Dialect,
         logging: false,
     },
 };
@@ -668,7 +699,7 @@ export default databaseConfig;
 EOF
 
     cat > "database/migrations/1-create-user.ts" <<'EOF'
-import { QueryInterface, DataTypes } from 'sequelize';
+import { DataTypes, type QueryInterface } from 'sequelize';
 
 /** @type {import('sequelize-cli').Migration} */
 export async function up(queryInterface: QueryInterface) {
@@ -704,25 +735,18 @@ export async function up(queryInterface: QueryInterface) {
 export async function down(queryInterface: QueryInterface) {
     await queryInterface.dropTable('Users');
 }
+
+export default { up, down };
 EOF
 
     cat > "database/models/index.ts" <<'EOF'
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath, pathToFileURL } from 'url';
 import { Sequelize, DataTypes } from 'sequelize';
-import databaseConfig from '../../configs/database.ts';
-import { config as envConfig } from '../../configs/env.ts';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const basename = path.basename(__filename);
+import databaseConfig from '../../configs/database.js';
+import { config as envConfig } from '../../configs/env.js';
+import defineUser from './user.js';
 
 const env = envConfig.nodeEnv || 'development';
-// @ts-ignore
-const config = databaseConfig[env];
-
-const db: any = {};
+const config = databaseConfig[env as keyof typeof databaseConfig];
 
 const sequelize = new Sequelize(
     config.database,
@@ -731,35 +755,9 @@ const sequelize = new Sequelize(
     config,
 );
 
-const files = fs.readdirSync(__dirname).filter((file) => {
-    return (
-        file.indexOf('.') !== 0 &&
-        file !== basename &&
-        (file.slice(-3) === '.ts' || file.slice(-3) === '.js') &&
-        file.indexOf('.test.ts') === -1
-    );
-});
+const User = defineUser(sequelize, DataTypes);
 
-for (const file of files) {
-    const filePath = path.join(__dirname, file);
-    const fileUrl = pathToFileURL(filePath).href;
-
-    const modelModule = await import(fileUrl);
-
-    if (typeof modelModule.default === 'function') {
-        const model = modelModule.default(sequelize, DataTypes);
-        db[model.name] = model;
-    }
-}
-
-Object.keys(db).forEach((modelName) => {
-    if (db[modelName].associate) {
-        db[modelName].associate(db);
-    }
-});
-
-db.sequelize = sequelize;
-db.Sequelize = Sequelize;
+const db = { User, sequelize, Sequelize };
 
 export { sequelize, Sequelize };
 export default db;
@@ -817,34 +815,34 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
 EOF
 
     cat > "database/seeders/user.ts" <<'EOF'
-import { QueryInterface } from 'sequelize';
+import type { QueryInterface } from 'sequelize';
 
-export default {
-    up: async (queryInterface: QueryInterface) => {
-        await queryInterface.bulkInsert(
-            'Users',
-            [
-                {
-                    name: 'John Doe',
-                    email: 'john@example.com',
-                    createdAt: new Date(),
-                    updatedAt: new Date(),
-                },
-                {
-                    name: 'Jane Smith',
-                    email: 'jane@example.com',
-                    createdAt: new Date(),
-                    updatedAt: new Date(),
-                },
-            ],
-            {},
-        );
-    },
+export async function up(queryInterface: QueryInterface) {
+    await queryInterface.bulkInsert(
+        'Users',
+        [
+            {
+                name: 'John Doe',
+                email: 'john@example.com',
+                createdAt: new Date(),
+                updatedAt: new Date(),
+            },
+            {
+                name: 'Jane Smith',
+                email: 'jane@example.com',
+                createdAt: new Date(),
+                updatedAt: new Date(),
+            },
+        ],
+        {},
+    );
+}
 
-    down: async (queryInterface: QueryInterface) => {
-        await queryInterface.bulkDelete('Users', {}, {});
-    },
-};
+export async function down(queryInterface: QueryInterface) {
+    await queryInterface.bulkDelete('Users', {}, {});
+}
+
+export default { up, down };
 EOF
 
     npm pkg set main="main.ts"
@@ -858,14 +856,101 @@ EOF
     npm pkg set scripts.test="node --experimental-vm-modules node_modules/jest/bin/jest.js --forceExit"
     npm pkg set scripts.test:watch="npm test -- --watchAll"
     npm pkg set scripts.test:cov="npm test -- --coverage"
-    npm pkg set scripts.db:create="npx sequelize-cli db:create"
-    npm pkg set scripts.db:drop="npx sequelize-cli db:drop"
-    npm pkg set scripts.db:migrate="npx sequelize-cli db:migrate"
-    npm pkg set scripts.db:migrate:fresh="npx sequelize-cli db:migrate:undo"
-    npm pkg set scripts.db:migrate:fresh:all="npx sequelize-cli db:migrate:undo:all"
-    npm pkg set scripts.db:seed="npx sequelize-cli db:seed:all"
-    npm pkg set scripts.db:seed:fresh="npx sequelize-cli db:seed:undo"
-    npm pkg set scripts.db:seed:fresh:all="npx sequelize-cli db:seed:undo:all"
+    npm pkg set scripts.db:create="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:create"
+    npm pkg set scripts.db:drop="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:drop"
+    npm pkg set scripts.db:migrate="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate"
+    npm pkg set scripts.db:migrate:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo"
+    npm pkg set scripts.db:migrate:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo:all"
+    npm pkg set scripts.db:seed="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:all"
+    npm pkg set scripts.db:seed:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo"
+    npm pkg set scripts.db:seed:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo:all"
+    cat > "README_SEQUELIZE.md" <<'EOF'
+# Sequelize CLI Commands
+
+This project uses Sequelize ORM (TypeScript). Here is a complete list of all useful commands for database management, migrations, seeds, and models.
+
+---
+
+## Database Management
+
+### Create database:
+
+```bash
+npm run db:create
+```
+
+### Drop database:
+
+```bash
+npm run db:drop
+```
+
+---
+
+## Migrations
+
+### Run all pending migrations:
+
+```bash
+npm run db:migrate
+```
+
+### Undo last migration:
+
+```bash
+npm run db:migrate:fresh
+```
+
+### Undo all migrations (reset database):
+
+```bash
+npm run db:migrate:fresh:all
+```
+
+### Generate a new migration file:
+
+```bash
+npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations migration:generate --name add-column-to-users
+```
+
+---
+
+## Models
+
+### Generate a new model with migration:
+
+```bash
+npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --models-path database/models --migrations-path database/migrations model:generate --name User --attributes name:string,email:string
+```
+
+---
+
+## Seeds
+
+### Run all seed files:
+
+```bash
+npm run db:seed
+```
+
+### Undo last seed:
+
+```bash
+npm run db:seed:fresh
+```
+
+### Undo all seeds:
+
+```bash
+npm run db:seed:fresh:all
+```
+
+### Generate a new seed file:
+
+```bash
+npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders seed:generate --name user_seeder
+```
+EOF
 
     echo "Formatting project code..."
     npm run format
