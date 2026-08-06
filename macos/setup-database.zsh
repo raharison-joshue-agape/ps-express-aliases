@@ -6,40 +6,154 @@ express_database() {
         exit 1
     fi
 
-    echo "Installing Sequelize dependencies..."
-    npm install sequelize
-
-    echo "Installing Sequelize development dependencies..."
-    npm install --save-dev sequelize-cli tsx @types/express
-
     echo "Select the database you want to use:"
     echo "1) MySQL"
     echo "2) MariaDB"
     echo "3) PostgreSQL"
+    echo "4) MongoDB"
     echo ""
-    read -r "db_choice?Enter your choice (1-3) "
+    read -r "db_choice?Enter your choice (1-4) "
 
+    db_type="sql"
     case "$db_choice" in
         1)
             db_dialect="mysql"
-            npm install mysql2
+            echo "Installing Sequelize dependencies..."
+            npm install sequelize mysql2
             ;;
         2)
             db_dialect="mariadb"
-            npm install mariadb
+            echo "Installing Sequelize dependencies..."
+            npm install sequelize mariadb
             ;;
         3)
             db_dialect="postgres"
-            npm install pg pg-hstore
+            echo "Installing Sequelize dependencies..."
+            npm install sequelize pg pg-hstore
+            ;;
+        4)
+            db_type="mongo"
+            echo "Installing Mongoose dependencies..."
+            npm install mongoose
             ;;
         *)
             echo "Invalid choice. Using PostgreSQL by default."
             db_dialect="postgres"
-            npm install pg pg-hstore
+            echo "Installing Sequelize dependencies..."
+            npm install sequelize pg pg-hstore
             ;;
     esac
 
-    echo "Database driver successfully installed for $db_dialect"
+    if [[ "$db_type" == "mongo" ]]; then
+        echo "Installing Mongoose development dependencies..."
+        npm install --save-dev tsx @types/express
+    else
+        echo "Installing Sequelize development dependencies..."
+        npm install --save-dev sequelize-cli tsx @types/express
+        echo "Database driver successfully installed for $db_dialect"
+    fi
+
+    if [[ "$db_type" == "mongo" ]]; then
+        for d in configs database/models; do
+            mkdir -p "$d"
+        done
+
+        for file in ".env" ".env.example"; do
+            [[ -f "$file" ]] || touch "$file"
+
+            grep -q "^MONGO_URI=" "$file" || echo "MONGO_URI=mongodb://localhost:27017/db_name" >> "$file"
+            grep -q "^MONGO_DB_NAME=" "$file" || echo "MONGO_DB_NAME=db_name" >> "$file"
+            echo "" >> "$file"
+        done
+
+        cat > "configs/database.ts" <<'EOF'
+import mongoose from 'mongoose';
+
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/db_name';
+const MONGO_DB_NAME = process.env.MONGO_DB_NAME || 'db_name';
+
+export const connectDB = async (): Promise<typeof mongoose> => {
+    const connection = await mongoose.connect(MONGO_URI, {
+        dbName: MONGO_DB_NAME,
+    });
+    console.log(`MongoDB connected: ${MONGO_URI}`);
+    return connection;
+};
+
+export const disconnectDB = async (): Promise<void> => {
+    await mongoose.disconnect();
+};
+
+export default mongoose;
+EOF
+
+        cat > "database/connect.ts" <<'EOF'
+import { connectDB, disconnectDB } from '../configs/database.js';
+
+const check = async (): Promise<void> => {
+    try {
+        await connectDB();
+        console.log('MongoDB connection OK');
+    } finally {
+        await disconnectDB();
+    }
+};
+
+void check();
+EOF
+
+        npm pkg set scripts.db:connect="tsx database/connect.ts"
+
+        cat > "README_MONGO.md" <<'EOF'
+# MongoDB Commands
+
+This project uses MongoDB with Mongoose (TypeScript). Here is the list of useful commands.
+
+---
+
+## Database
+
+### Check the connection:
+
+```bash
+npm run db:connect
+```
+
+## Connection
+
+The connection is handled by `configs/database.ts` (`connectDB` / `disconnectDB`). The variables `MONGO_URI` and `MONGO_DB_NAME` are read from `.env`.
+
+## Models
+
+Mongoose schemas live in `database/models/`. Each file exports a typed model:
+
+```ts
+import UserModel, { type User } from './user.js';
+
+const users = await UserModel.find();
+const user = await UserModel.create({ name: 'Alice', email: 'alice@example.com' });
+```
+
+## Repositories
+
+Use the base repository to keep the controllers decoupled from Mongoose:
+
+```ts
+import UserRepository from '../repositories/UserRepository.js';
+
+const users = await UserRepository.findAll();
+const user = await UserRepository.findByEmail('alice@example.com');
+```
+EOF
+
+        echo "Formatting project code..."
+        npm run format
+
+        echo "Mongoose setup completed successfully!"
+        echo "Configuration files generated and environment variables initialized."
+        echo "You can now run: npm run db:connect"
+        return
+    fi
 
     for d in configs database/models database/migrations database/seeders; do
         mkdir -p "$d"

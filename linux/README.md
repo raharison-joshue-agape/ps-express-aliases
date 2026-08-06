@@ -34,7 +34,7 @@ Au lieu de taper de longues commandes de configuration répétitives, vous utili
 
 ```bash
 new_express myapp          # scaffold un projet Express + TypeScript complet
-express_database           # configure MySQL, MariaDB ou PostgreSQL
+express_database           # configure MySQL, MariaDB, PostgreSQL ou MongoDB
 express_auth               # configure l'authentification JWT (bcrypt + jsonwebtoken)
 express_mailer             # branche un service email (nodemailer + EJS)
 express_multer             # ajoute les uploads de fichiers (images & documents)
@@ -110,7 +110,7 @@ Les raccourcis se comportent comme des commandes shell natives :
 
 ```bash
 new_express myapp          # scaffold un nouveau projet Express + TypeScript
-express_database           # configurer la base de données (Sequelize)
+express_database           # configurer la base de données (Sequelize ou Mongoose)
 express_auth               # configurer l'authentification JWT
 express_mailer             # configurer l'envoi d'emails SMTP
 express_multer             # configurer les uploads de fichiers
@@ -131,8 +131,10 @@ Au moment du scaffold, une **sélection interactive de la base de données** est
 |---|---|---|
 | 1 | MySQL / MariaDB | `mysql2` |
 | 2 | PostgreSQL (défaut) | `pg` + `pg-hstore` |
+| 3 | MongoDB | `mongoose` |
 
-- Sequelize est initialisé avec migrations et seeders, plus les scripts npm `db:create`, `db:migrate`, `db:seed`, etc.
+- **SQL** : Sequelize est initialisé avec migrations et seeders, plus les scripts npm `db:create`, `db:migrate`, `db:seed`, etc.
+- **MongoDB** : Mongoose est initialisé avec modèles, `BaseRepository`, les variables `MONGO_URI` / `MONGO_DB_NAME` et le script npm `db:connect`.
 - Les tests Jest (`tests/user.test.ts`) et la documentation Swagger (`docs/main.yaml`, servie sur `/api-docs` sous authentification basique) sont inclus.
 - L'initialisation Git est proposée à la fin (commit initial).
 
@@ -144,13 +146,16 @@ Au moment du scaffold, une **sélection interactive de la base de données** est
 express_database
 ```
 
-À exécuter **à l'intérieur d'un projet Node.js** (`package.json` requis). Installe `sequelize` et le driver choisi, puis propose trois dialectes :
+À exécuter **à l'intérieur d'un projet Node.js** (`package.json` requis). Installe l'ORM et le driver choisi, puis propose quatre choix :
 
 | Choix | Dialecte | Driver |
 |---|---|---|
 | 1 | MySQL | `mysql2` |
 | 2 | MariaDB | `mariadb` |
 | 3 | PostgreSQL (défaut) | `pg` + `pg-hstore` |
+| 4 | MongoDB | `mongoose` |
+
+**SQL** :
 
 - Génère `configs/sequelize-cli.cjs` (environnements development / test / production) ainsi que les répertoires `database/models`, `database/migrations` et `database/seeders`.
 - Ajoute les variables `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` et `DIALECT` à `.env` et `.env.example`.
@@ -160,6 +165,16 @@ express_database
 ```bash
 npm run db:create
 npm run db:migrate
+```
+
+**MongoDB** :
+
+- Génère `configs/database.ts` (connexion Mongoose) et `database/connect.ts`.
+- Ajoute les variables `MONGO_URI` et `MONGO_DB_NAME` à `.env` et `.env.example`.
+- Configure le script npm `db:connect` et génère un `README_MONGO.md`.
+
+```bash
+npm run db:connect
 ```
 
 ### 🔐 Configurer l'authentification

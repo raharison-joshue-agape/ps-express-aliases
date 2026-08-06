@@ -52,7 +52,7 @@ Un ensemble de fonctions pour **Bash (Linux)**, **Zsh (macOS)** et **PowerShell 
 |---|---|
 | ⚡ **Scaffolding en une commande** | Génère un projet Express TypeScript structuré (routes versionnées, contrôleurs, repositories, configs, tests, `.env`, Swagger) depuis une seule commande |
 | ⚙️ **100 % TypeScript / ESM** | `strict` + `NodeNext` + `ESNext`, exécution via `tsx`, tests avec `jest` (ts-jest) |
-| 🗄️ **Multi-base de données** | MySQL, MariaDB ou PostgreSQL (Sequelize) au choix, avec migrations, seeders et scripts npm `db:*` |
+| 🗄️ **Multi-base de données** | MySQL, MariaDB ou PostgreSQL (Sequelize) au choix, avec migrations, seeders et scripts npm `db:*` ; ou **MongoDB** (Mongoose) avec repositories et scripts `db:connect` |
 | 📧 **Service email** | `EmailService` avec templates EJS, configuration SMTP complète et **route de test dédiée** |
 | 📁 **Uploads de fichiers** | Service Multer (images, documents) avec validation taille/extension, nommage unique et stockage `private/` |
 | 📄 **Génération PDF** | `PdfService` (Puppeteer) + templates EJS avec variables dynamiques (factures, rapports), téléchargement ou sauvegarde en `private/pdf` |
@@ -100,7 +100,7 @@ cd myapp && npm run dev   # → http://127.0.0.1:3000 · docs : http://127.0.0.1
 | **Linux** | bash 4.0+ (ou zsh) |
 | **macOS** | Zsh 5.2+ (shell par défaut depuis macOS Catalina) |
 | **Windows** | Windows 10/11, Windows PowerShell 5.1+ ou PowerShell 7 |
-| **Base de données** *(optionnel)* | MySQL/MariaDB ou PostgreSQL |
+| **Base de données** *(optionnel)* | MySQL/MariaDB, PostgreSQL ou MongoDB |
 
 ---
 
@@ -274,19 +274,29 @@ myapp/
 │   └── services/              # response.service.ts + modules optionnels
 ├── configs/
 │   ├── env.ts                 # Settings (.env)
-│   ├── database.ts            # Sequelize (dev / test / prod)
-│   └── sequelize-cli.cjs      # Configuration Sequelize CLI
+│   ├── database.ts            # Connexion DB (Sequelize : dev/test/prod · Mongoose)
+│   ├── sequelize-cli.cjs      # Configuration Sequelize CLI (SQL uniquement)
+│   └── connect.ts             # (MongoDB uniquement)
 ├── database/
 │   ├── models/                # index.ts + user.ts
-│   ├── migrations/            # 1-create-user.ts
-│   └── seeders/               # user.ts
+│   ├── migrations/            # 1-create-user.ts (SQL uniquement)
+│   └── seeders/               # user.ts (SQL uniquement)
 ├── docs/main.yaml             # Documentation OpenAPI (servie sur /api-docs)
 ├── tests/user.test.ts         # Tests async (supertest)
 ├── .env / .env.example
 └── .prettierrc / .prettierignore
 ```
 
-Au moment du scaffold, une **sélection interactive de la base de données** est proposée (MySQL / MariaDB ou PostgreSQL), puis Sequelize est initialisé avec migrations, seeders et les scripts npm `db:create`, `db:migrate`, `db:seed`, etc.
+Au moment du scaffold, une **sélection interactive de la base de données** est proposée :
+
+| Choix | Base de données | ORM / Driver |
+|---|---|---|
+| `1` | MySQL / MariaDB | Sequelize + `mysql2` |
+| `2` | PostgreSQL (défaut) | Sequelize + `pg` + `pg-hstore` |
+| `3` | MongoDB | Mongoose |
+
+- **SQL** : Sequelize est initialisé avec migrations, seeders et les scripts npm `db:create`, `db:migrate`, `db:seed`, etc.
+- **MongoDB** : Mongoose est initialisé avec modèles, `BaseRepository`, les variables `MONGO_URI` / `MONGO_DB_NAME` et le script npm `db:connect`.
 
 > 💡 Le nom du projet est optionnel : laissez vide pour le saisir interactivement.
 
@@ -297,19 +307,26 @@ Au moment du scaffold, une **sélection interactive de la base de données** est
 express_database
 ```
 
-> 💡 **Windows** : la base de données se configure lors du scaffold via la sélection interactive de `New-Express` (MySQL / MariaDB ou PostgreSQL).
+> 💡 **Windows** : la base de données se configure lors du scaffold via la sélection interactive de `New-Express` (MySQL / MariaDB, PostgreSQL ou MongoDB).
 
 | Choix | Base de données | Driver |
 |---|---|---|
 | `1` | MySQL | `mysql2` |
 | `2` | MariaDB | `mariadb` |
 | `3` | PostgreSQL (défaut) | `pg` + `pg-hstore` |
+| `4` | MongoDB | `mongoose` |
 
-Génère `configs/sequelize-cli.cjs` (environnements dev/test/prod), les répertoires `database/models`, `database/migrations`, `database/seeders`, les variables `DB_*` dans `.env` / `.env.example`, et les scripts npm `db:create`, `db:drop`, `db:migrate`, `db:migrate:fresh`, `db:migrate:fresh:all`, `db:seed`, `db:seed:fresh`, `db:seed:fresh:all`.
+**SQL** : génère `configs/sequelize-cli.cjs` (environnements dev/test/prod), les répertoires `database/models`, `database/migrations`, `database/seeders`, les variables `DB_*` dans `.env` / `.env.example`, et les scripts npm `db:create`, `db:drop`, `db:migrate`, `db:migrate:fresh`, `db:migrate:fresh:all`, `db:seed`, `db:seed:fresh`, `db:seed:fresh:all`.
 
 ```bash
 npm run db:create
 npm run db:migrate
+```
+
+**MongoDB** : génère `configs/database.ts` (connexion Mongoose), `database/connect.ts`, les variables `MONGO_URI` / `MONGO_DB_NAME` dans `.env` / `.env.example`, et le script npm `db:connect`.
+
+```bash
+npm run db:connect
 ```
 
 ### 🔐 Configurer l'authentification
@@ -474,7 +491,7 @@ express-project-cli/
 ├── linux/                    # Implémentation Bash pour Linux
 │   ├── index.sh              # Point d'entrée (charge tous les modules)
 │   ├── create-new-project.sh # new_express, create_express, ...
-│   ├── setup-database.sh     # express_database (Sequelize : MySQL/MariaDB/PostgreSQL)
+│   ├── setup-database.sh     # express_database (Sequelize : MySQL/MariaDB/PostgreSQL · Mongoose : MongoDB)
 │   ├── setup-auth.sh         # express_auth (bcrypt + jsonwebtoken)
 │   ├── setup-mailer.sh       # express_mailer (nodemailer + EJS)
 │   ├── setup-multer.sh       # express_multer (uploads de fichiers)
@@ -564,7 +581,8 @@ Remove-Item -Path "$HOME\.config\alias\express-project-cli" -Recurse -Force
 | `command not found: new_express` / `Get-Help` ne retourne rien | Les fonctions ne sont pas chargées : confirmez la présence de la ligne d'import correspondant à votre plateforme dans votre fichier de configuration |
 | `node: command not found` | Installez Node.js 18+ et assurez-vous qu'il est disponible dans le `PATH` — macOS : `brew install node` |
 | `package.json not found` | `express_database`, `express_auth`, `express_mailer`, `express_multer` et `express_pdf` doivent être exécutés à l'intérieur d'un projet Node.js (par exemple après `new_express`) |
-| `SequelizeConnectionError` | Vérifiez que votre base de données est démarrée et que les credentials dans `.env` sont corrects |
+| `SequelizeConnectionError` | Vérifiez que votre base de données SQL est démarrée et que les credentials dans `.env` sont corrects |
+| `MongooseServerSelectionError` / `MongoNetworkError` | Vérifiez que MongoDB est démarré (`mongod`) et que `MONGO_URI` / `MONGO_DB_NAME` dans `.env` sont corrects |
 | Le serveur ne démarre pas | Confirmez que les dépendances sont installées (`npm install`) puis lancez `npm run dev` ; vérifiez le contenu de `.env` |
 | `Module not found: ...` | Un fichier de module est absent — réinstallez le dossier `linux/`, `macos/` ou `windows/` en entier |
 

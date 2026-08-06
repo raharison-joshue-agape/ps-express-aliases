@@ -134,8 +134,10 @@ Au moment du scaffold, une **sélection interactive de la base de données** est
 |---|---|---|
 | 1 | MySQL / MariaDB | `mysql2` |
 | 2 | PostgreSQL (défaut) | `pg` + `pg-hstore` |
+| 3 | MongoDB | `mongoose` |
 
-- Sequelize est initialisé avec migrations et seeders, plus les scripts npm `db:create`, `db:migrate`, `db:seed`, etc.
+- **SQL** : Sequelize est initialisé avec migrations et seeders, plus les scripts npm `db:create`, `db:migrate`, `db:seed`, etc.
+- **MongoDB** : Mongoose est initialisé avec modèles, `BaseRepository`, les variables `MONGO_URI` / `MONGO_DB_NAME` et le script npm `db:connect`.
 - Les tests Jest (`tests/user.test.ts`) et la documentation Swagger (`docs/main.yaml`, servie sur `/api-docs` sous authentification basique) sont inclus.
 - L'initialisation Git est proposée à la fin (commit initial).
 

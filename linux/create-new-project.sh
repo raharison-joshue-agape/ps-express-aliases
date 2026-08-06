@@ -16,8 +16,9 @@ new_express() {
     echo "--- Database Selection ---"
     echo "1. MySQL / MariaDB"
     echo "2. PostgreSQL"
+    echo "3. MongoDB"
     echo ""
-    read -r -p "Enter your choice [1-2] " db_choice
+    read -r -p "Enter your choice [1-3] " db_choice
 
     case "$db_choice" in
         1)
@@ -39,6 +40,7 @@ DB_PORT=3306
 DIALECT=mysql
 EOF
             cp ".env" ".env.example"
+            db_type="sql"
             ;;
         2)
             echo "Installing dependencies (Production)"
@@ -59,6 +61,24 @@ DB_PORT=5432
 DIALECT=postgres
 EOF
             cp ".env" ".env.example"
+            db_type="sql"
+            ;;
+        3)
+            echo "Installing dependencies (Production)"
+            npm install dotenv express swagger-ui-express yamljs cors express-session cookie-parser express-basic-auth mongoose
+            cat > ".env" <<'EOF'
+PORT=3000
+NODE_ENV=development
+
+SESSION_SECRET=session-secret-key
+SWAGGER_USER=swagger_user
+SWAGGER_PASSWORD=swagger_password
+
+MONGO_URI=mongodb://localhost:27017/database_name
+MONGO_DB_NAME=database_name
+EOF
+            cp ".env" ".env.example"
+            db_type="mongo"
             ;;
         *)
             echo "Invalid choice. Using PostgreSQL by default."
@@ -79,15 +99,26 @@ DB_PORT=5432
 DIALECT=postgres
 EOF
             cp ".env" ".env.example"
+            db_type="sql"
             ;;
     esac
 
     echo "Installing dependencies (Development)"
-    npm install -D @types/express @types/jest @types/node @types/supertest @types/swagger-ui-express @types/yamljs @types/cors @types/express-session @types/cookie-parser @types/validator copyfiles jest prettier rimraf supertest ts-jest tsx typescript@^5.9.3 sequelize-cli
+    if [[ "$db_type" == "mongo" ]]; then
+        npm install -D @types/express @types/jest @types/node @types/supertest @types/swagger-ui-express @types/yamljs @types/cors @types/express-session @types/cookie-parser @types/validator copyfiles jest prettier rimraf supertest ts-jest tsx typescript@^5.9.3
+    else
+        npm install -D @types/express @types/jest @types/node @types/supertest @types/swagger-ui-express @types/yamljs @types/cors @types/express-session @types/cookie-parser @types/validator copyfiles jest prettier rimraf supertest ts-jest tsx typescript@^5.9.3 sequelize-cli
+    fi
 
-    for d in app/controllers app/repositories app/routes/v1 app/services configs database/models database/migrations database/seeders tests docs; do
-        mkdir -p "$d"
-    done
+    if [[ "$db_type" == "mongo" ]]; then
+        for d in app/controllers app/repositories app/routes/v1 app/services configs database/models tests docs; do
+            mkdir -p "$d"
+        done
+    else
+        for d in app/controllers app/repositories app/routes/v1 app/services configs database/models database/migrations database/seeders tests docs; do
+            mkdir -p "$d"
+        done
+    fi
 
     cat > "tsconfig.json" <<'EOF'
 {
@@ -966,6 +997,417 @@ export async function down(queryInterface: QueryInterface) {
 export default { up, down };
 EOF
 
+    if [[ "$db_type" == "mongo" ]]; then
+        rm -f "configs/sequelize-cli.cjs"
+        rm -rf "database/migrations" "database/seeders"
+
+        cat > "configs/env.ts" <<'EOF'
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+type NodeEnv = 'development' | 'test' | 'production';
+
+interface EnvConfig {
+    port: number;
+    nodeEnv: NodeEnv;
+    sessionSecret: string;
+    swaggerUser: string;
+    swaggerPassword: string;
+    mongoUri: string;
+    mongoDbName: string;
+}
+
+const parsePort = (value: string | undefined, fallback: number): number => {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+export const config: EnvConfig = {
+    port: parsePort(process.env.PORT, 3000),
+    nodeEnv: (process.env.NODE_ENV as NodeEnv) || 'development',
+    sessionSecret: process.env.SESSION_SECRET || 'session-secret-key',
+    swaggerUser: process.env.SWAGGER_USER || 'admin',
+    swaggerPassword: process.env.SWAGGER_PASSWORD || 'admin@2026',
+    mongoUri: process.env.MONGO_URI || 'mongodb://localhost:27017/database_name',
+    mongoDbName: process.env.MONGO_DB_NAME || 'database_name',
+};
+EOF
+
+        cat > "configs/database.ts" <<'EOF'
+import mongoose from 'mongoose';
+import { config as env } from './env.js';
+
+export const connectDB = async (): Promise<typeof mongoose> => {
+    const connection = await mongoose.connect(env.mongoUri, {
+        dbName: env.mongoDbName,
+    });
+    console.log(`MongoDB connected: ${env.mongoUri}`);
+    return connection;
+};
+
+export const disconnectDB = async (): Promise<void> => {
+    await mongoose.disconnect();
+};
+
+export default mongoose;
+EOF
+
+        cat > "database/connect.ts" <<'EOF'
+import { connectDB, disconnectDB } from '../configs/database.js';
+
+const check = async (): Promise<void> => {
+    try {
+        await connectDB();
+        console.log('MongoDB connection OK');
+    } finally {
+        await disconnectDB();
+    }
+};
+
+void check();
+EOF
+
+        cat > "database/models/index.ts" <<'EOF'
+import mongoose from 'mongoose';
+import UserModel from './user.js';
+
+export const db = {
+    User: UserModel,
+    mongoose,
+};
+
+export { mongoose };
+export default db;
+EOF
+
+        cat > "database/models/user.ts" <<'EOF'
+import { Schema, model, type InferSchemaType } from 'mongoose';
+
+const userSchema = new Schema(
+    {
+        name: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+        email: {
+            type: String,
+            required: true,
+            unique: true,
+            lowercase: true,
+            trim: true,
+            match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+        },
+    },
+    {
+        timestamps: true,
+    },
+);
+
+export type User = InferSchemaType<typeof userSchema>;
+
+export const UserModel = model('User', userSchema);
+
+export default UserModel;
+EOF
+
+        cat > "app/repositories/BaseRepository.ts" <<'EOF'
+import type { Model, FilterQuery, UpdateQuery } from 'mongoose';
+
+export abstract class BaseRepository<T> {
+    protected model: Model<T>;
+
+    constructor(model: Model<T>) {
+        this.model = model;
+    }
+
+    async findAll() {
+        return await this.model.find();
+    }
+
+    async findById(id: string) {
+        return await this.model.findById(id);
+    }
+
+    async findByWhere(where: FilterQuery<T>) {
+        return await this.model.findOne(where);
+    }
+
+    async create(data: Partial<T>) {
+        return await this.model.create(data);
+    }
+
+    async update(id: string, data: UpdateQuery<T>) {
+        return await this.model.findByIdAndUpdate(id, data, { new: true });
+    }
+
+    async delete(id: string) {
+        return await this.model.findByIdAndDelete(id);
+    }
+}
+EOF
+
+        cat > "app/repositories/UserRepository.ts" <<'EOF'
+import { BaseRepository } from './BaseRepository.js';
+import UserModel, { type User } from '../../database/models/user.js';
+
+export class UserRepository extends BaseRepository<User> {
+    constructor() {
+        super(UserModel);
+    }
+
+    async findByEmail(email: string) {
+        return await this.findByWhere({ email });
+    }
+}
+
+export default new UserRepository();
+EOF
+
+        cat > "tests/user.test.ts" <<'EOF'
+import request from 'supertest';
+import app from './index.js';
+import { connectDB, disconnectDB } from '../configs/database.js';
+import UserModel from '../database/models/user.js';
+
+describe('User API Tests', () => {
+    beforeAll(async () => {
+        await connectDB();
+        await UserModel.deleteMany({});
+    });
+
+    afterAll(async () => {
+        await UserModel.deleteMany({});
+        await disconnectDB();
+    });
+
+    describe('GET /', () => {
+        it('doit retourner le message de bienvenue (200)', async () => {
+            const response = await request(app).get('/');
+
+            expect(response.statusCode).toBe(200);
+            expect(response.body.message).toBeDefined();
+        });
+    });
+
+    describe('GET /api/v1/users', () => {
+        it('doit retourner la liste des utilisateurs (200)', async () => {
+            const response = await request(app).get('/api/v1/users');
+
+            expect(response.statusCode).toBe(200);
+            expect(response.body.success).toBe(true);
+            expect(Array.isArray(response.body.data)).toBe(true);
+        });
+    });
+
+    describe('POST /api/v1/users', () => {
+        const uniqueEmail = `test${Date.now()}@example.com`;
+
+        it('doit créer un utilisateur avec succès (201)', async () => {
+            const newUser = {
+                name: 'Test User',
+                email: uniqueEmail,
+            };
+
+            const response = await request(app)
+                .post('/api/v1/users')
+                .send(newUser);
+
+            expect(response.statusCode).toBe(201);
+            expect(response.body.success).toBe(true);
+            expect(response.body.data).toHaveProperty('_id');
+            expect(response.body.data).toHaveProperty('name');
+            expect(response.body.data).toHaveProperty('email');
+        });
+
+        it("doit échouer si l'email est déjà utilisé (400)", async () => {
+            const duplicateUser = {
+                name: 'Autre Nom',
+                email: uniqueEmail,
+            };
+
+            const response = await request(app)
+                .post('/api/v1/users')
+                .send(duplicateUser);
+
+            expect(response.statusCode).toBe(400);
+            expect(response.body.success).toBe(false);
+            expect(response.body.message).toBeDefined();
+        });
+
+        it("doit échouer si le format de l'email est invalide (400)", async () => {
+            const badUser = {
+                name: 'Bad Email',
+                email: 'pas-un-email',
+            };
+
+            const response = await request(app)
+                .post('/api/v1/users')
+                .send(badUser);
+
+            expect(response.statusCode).toBe(400);
+        });
+
+        it('doit échouer si des champs requis sont manquants (400)', async () => {
+            const incompleteUser = {
+                name: 'Incomplet',
+            };
+
+            const response = await request(app)
+                .post('/api/v1/users')
+                .send(incompleteUser);
+
+            expect(response.statusCode).toBe(400);
+        });
+    });
+
+    describe('Routes inconnues', () => {
+        it('doit retourner 404 sur une route inexistante', async () => {
+            const response = await request(app).get('/api/v1/unknown');
+
+            expect(response.statusCode).toBe(404);
+            expect(response.body.success).toBe(false);
+        });
+    });
+});
+EOF
+
+        cat > "docs/main.yaml" <<'EOF'
+openapi: 3.0.0
+info:
+    title: Mon API Express TypeScript
+    version: 1.0.0
+    description: Documentation de mon API avec Swagger et YAML (MongoDB + Mongoose)
+
+tags:
+    - name: Users
+      description: Gestion des utilisateurs
+
+paths:
+    # Route d'accueil
+    /:
+        get:
+            summary: Retourne le message de bienvenue
+            responses:
+                '200':
+                    description: Succès
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    message:
+                                        type: string
+                                        example: Bienvenue sur mon API en TypeScript !
+
+    # Route des utilisateurs
+    /api/v1/users:
+        get:
+            summary: Retourne la liste des utilisateurs
+            description: Récupère la liste complète des utilisateurs via le UserRepository.
+            tags:
+                - Users
+            responses:
+                '200':
+                    description: Liste des utilisateurs récupérée avec succès
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: '#/components/schemas/User'
+                '500':
+                    $ref: '#/components/responses/ErrorResponse'
+
+        post:
+            summary: Créer un nouvel utilisateur
+            description: Ajoute un nouvel utilisateur en base de données.
+            tags:
+                - Users
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UserCreate'
+            responses:
+                '201':
+                    description: Utilisateur créé avec succès
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/User'
+                '400':
+                    description: Données invalides
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ErrorDetail'
+                '500':
+                    $ref: '#/components/responses/ErrorResponse'
+
+components:
+    schemas:
+        # Modèle complet (Retourné par l'API)
+        User:
+            type: object
+            properties:
+                _id:
+                    type: string
+                    format: objectId
+                    example: 665c3a1f2e6f9a3b4c5d6e7f
+                name:
+                    type: string
+                    example: Joshue Agape
+                email:
+                    type: string
+                    format: email
+                    example: joshue@example.com
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+
+        # Modèle pour la création (Ce que l'on envoie dans le req.body)
+        UserCreate:
+            type: object
+            required:
+                - name
+                - email
+            properties:
+                name:
+                    type: string
+                    example: Joshue Agape
+                email:
+                    type: string
+                    format: email
+                    example: joshue@example.com
+
+        # Détail des erreurs
+        ErrorDetail:
+            type: object
+            properties:
+                error:
+                    type: string
+                    example: 'Validation error: Email must be unique'
+
+    responses:
+        ErrorResponse:
+            description: Erreur interne du serveur
+            content:
+                application/json:
+                    schema:
+                        type: object
+                        properties:
+                            message:
+                                type: string
+                                example: Erreur serveur
+EOF
+    fi
+
     npm pkg set main="main.ts"
     npm pkg set type="module"
     npm pkg set scripts.dev="tsx watch main.ts"
@@ -978,14 +1420,18 @@ EOF
     npm pkg set scripts.test="node --experimental-vm-modules node_modules/jest/bin/jest.js --forceExit"
     npm pkg set scripts.test:watch="npm test -- --watchAll"
     npm pkg set scripts.test:cov="npm test -- --coverage"
-    npm pkg set scripts.db:create="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:create"
-    npm pkg set scripts.db:drop="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:drop"
-    npm pkg set scripts.db:migrate="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate"
-    npm pkg set scripts.db:migrate:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo"
-    npm pkg set scripts.db:migrate:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo:all"
-    npm pkg set scripts.db:seed="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:all"
-    npm pkg set scripts.db:seed:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo"
-    npm pkg set scripts.db:seed:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo:all"
+    if [[ "$db_type" == "mongo" ]]; then
+        npm pkg set scripts.db:connect="tsx database/connect.ts"
+    else
+        npm pkg set scripts.db:create="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:create"
+        npm pkg set scripts.db:drop="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs db:drop"
+        npm pkg set scripts.db:migrate="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate"
+        npm pkg set scripts.db:migrate:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo"
+        npm pkg set scripts.db:migrate:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --migrations-path database/migrations db:migrate:undo:all"
+        npm pkg set scripts.db:seed="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:all"
+        npm pkg set scripts.db:seed:fresh="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo"
+        npm pkg set scripts.db:seed:fresh:all="tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders db:seed:undo:all"
+    fi
     cat > "README_SEQUELIZE.md" <<'EOF'
 # Sequelize CLI Commands
 
@@ -1073,6 +1519,51 @@ npm run db:seed:fresh:all
 npx tsx node_modules/sequelize-cli/lib/sequelize --config configs/sequelize-cli.cjs --seeders-path database/seeders seed:generate --name user_seeder
 ```
 EOF
+
+    if [[ "$db_type" == "mongo" ]]; then
+        rm -f "README_SEQUELIZE.md"
+        cat > "README_MONGO.md" <<'EOF'
+# MongoDB Commands
+
+This project uses MongoDB with Mongoose (TypeScript). Here is the list of useful commands.
+
+---
+
+## Database
+
+### Check the connection:
+
+```bash
+npm run db:connect
+```
+
+## Connection
+
+The connection is handled by `configs/database.ts` (`connectDB` / `disconnectDB`). The variables `MONGO_URI` and `MONGO_DB_NAME` are read from `.env`.
+
+## Models
+
+Mongoose schemas live in `database/models/`. Each file exports a typed model:
+
+```ts
+import UserModel, { type User } from './user.js';
+
+const users = await UserModel.find();
+const user = await UserModel.create({ name: 'Alice', email: 'alice@example.com' });
+```
+
+## Repositories
+
+Use the base repository to keep the controllers decoupled from Mongoose:
+
+```ts
+import UserRepository from '../repositories/UserRepository.js';
+
+const users = await UserRepository.findAll();
+const user = await UserRepository.findByEmail('alice@example.com');
+```
+EOF
+    fi
 
     echo "Formatting project code..."
     npm run format
