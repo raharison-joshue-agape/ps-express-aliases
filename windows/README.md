@@ -37,6 +37,7 @@ New-Express myapp        # scaffold un projet Express + TypeScript complet
 Express-Auth             # configure l'authentification JWT (bcrypt + jsonwebtoken)
 Express-Mailer           # branche un service email (nodemailer + EJS)
 Express-Multer           # ajoute les uploads de fichiers (images & documents)
+Express-Pdf              # génère des PDF depuis des templates EJS (Puppeteer)
 ```
 
 Les raccourcis sont organisés en modules thématiques chargés automatiquement depuis un **point d'entrée unique** : une seule ligne suffit dans votre profil PowerShell. Chaque fonction dispose d'une aide commentée (`Get-Help`), et la syntaxe est identique à celle de la [version Linux](../linux/README.md) et de la [version macOS](../macos/README.md) (`New-Express` ⇄ `new_express`).
@@ -115,6 +116,7 @@ New-Express myapp        # scaffold un nouveau projet Express + TypeScript
 Express-Auth             # configurer l'authentification JWT
 Express-Mailer           # configurer l'envoi d'emails SMTP
 Express-Multer           # configurer les uploads de fichiers
+Express-Pdf              # configurer la génération de PDF
 Get-Help New-Express     # afficher les paramètres et exemples
 ```
 
@@ -195,6 +197,36 @@ Installe `multer`, crée l'arborescence de stockage (`private/images`, `private/
 | `GET /api/v1/multer/image/:filename` | Sert un fichier image depuis `private/images` |
 | `PUT /api/v1/multer/image/update` | Upload une image (multipart, champ `image`), renvoie l'URL |
 
+### 📄 Configurer la génération de PDF
+
+```powershell
+Express-Pdf
+```
+
+Installe `ejs` et `puppeteer`, crée le dossier `app/templates`, et génère un `PdfService` asynchrone qui rend des **templates EJS avec des données dynamiques** puis les convertit en PDF :
+
+- `app/services/pdf.service.ts` — `PdfService.renderTemplate()` (rendu HTML via EJS), `generateFromTemplate()` (EJS → PDF), `generateFromHtml()` (HTML brut → PDF) et `save()` (sauvegarde dans `private/pdf`)
+- `app/templates/invoice.ejs` — template de facture d'exemple (`<%= title %>`, `<%= client.name %>`, boucle `<% items.forEach(...) %>`, `<%= total %>`)
+- `app/controllers/pdf.controller.ts` — `generatePdf` (renvoie le PDF en téléchargement) + `savePdf` (sauvegarde le fichier)
+- `app/routes/groups/pdf.ts` — route groupée à monter sous `/api/v1/pdf`
+
+Les variables `PDF_FORMAT` (défaut `A4`) et `PDF_DIR` (défaut `private/pdf`) sont ajoutées à `.env` et `.env.example`, et `private` est ajouté au `.gitignore`.
+
+| Endpoint | Description |
+|---|---|
+| `POST /api/v1/pdf/generate` | Génère le PDF depuis un template EJS (ou du HTML brut) et le renvoie en téléchargement |
+| `POST /api/v1/pdf/save` | Génère le PDF et l'enregistre dans `private/pdf`, renvoie le chemin |
+
+```powershell
+# Générer un PDF depuis le template de facture (avec données dynamiques)
+Invoke-WebRequest -Method Post -Uri "http://127.0.0.1:3000/api/v1/pdf/generate" `
+  -ContentType "application/json" `
+  -Body '{"template":"invoice","filename":"facture-2026.pdf","title":"Facture","invoiceNumber":"FAC-2026-001","date":"2026-08-06","client":{"name":"Alice","email":"alice@exemple.com"},"items":[{"label":"Design","quantity":1,"price":500},{"label":"Développement","quantity":3,"price":80}],"total":740}' `
+  -OutFile "facture.pdf"
+```
+
+> 💡 Le champ `template` accepte aussi un **HTML brut** (qui commence par `<`) pour générer un PDF sans passer par EJS. Pour monter la route groupée, ajoutez dans `app/routes/index.ts` : `import pdfRoutes from './groups/pdf.js';` puis `router.use('/pdf', pdfRoutes);`.
+
 ---
 
 ## 📖 Aide intégrée
@@ -228,7 +260,7 @@ Remove-Item -Path "$HOME\.config\alias\express-project-cli" -Recurse -Force
 | Les raccourcis sont indisponibles | Vérifiez le chemin d'import dans `$PROFILE`, puis rechargez avec `. $PROFILE`. |
 | `❌ node` ou `npm` n'est pas reconnu | Installez Node.js 18+ et assurez-vous qu'il est disponible dans le `PATH`. |
 | Profil introuvable | Vérifiez que `$PROFILE` existe avec `Test-Path $PROFILE`, en le créant si nécessaire. |
-| `package.json not found` | `Express-Auth`, `Express-Mailer` et `Express-Multer` doivent être exécutés à l'intérieur d'un projet Node.js (par exemple après `New-Express`). |
+| `package.json not found` | `Express-Auth`, `Express-Mailer`, `Express-Multer` et `Express-Pdf` doivent être exécutés à l'intérieur d'un projet Node.js (par exemple après `New-Express`). |
 
 ---
 

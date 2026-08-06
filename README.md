@@ -55,6 +55,7 @@ Un ensemble de fonctions pour **Bash (Linux)**, **Zsh (macOS)** et **PowerShell 
 | 🗄️ **Multi-base de données** | MySQL, MariaDB ou PostgreSQL (Sequelize) au choix, avec migrations, seeders et scripts npm `db:*` |
 | 📧 **Service email** | `EmailService` avec templates EJS, configuration SMTP complète et **route de test dédiée** |
 | 📁 **Uploads de fichiers** | Service Multer (images, documents) avec validation taille/extension, nommage unique et stockage `private/` |
+| 📄 **Génération PDF** | `PdfService` (Puppeteer) + templates EJS avec variables dynamiques (factures, rapports), téléchargement ou sauvegarde en `private/pdf` |
 | 🔐 **Authentification JWT** | `PasswordService` (bcrypt) + `JwtService` + `authMiddleware` prêts à brancher sur vos routes |
 | 🧩 **Architecture modulaire** | Modules thématiques (projet, base de données, auth, email, uploads) chargés depuis un point d'entrée unique |
 | 🧠 **Multi-plateforme** | Mêmes commandes, mêmes options, mêmes templates : `new_express` ⇄ `New-Express` |
@@ -379,6 +380,47 @@ Avec :
 
 Validation de l'extension et de la taille (HTTP 400/413), nommage unique (timestamp + UUID), et stockage automatique `private/`.
 
+### 📄 Configurer la génération de PDF
+
+```bash
+# Linux / macOS
+express_pdf
+# Windows
+Express-Pdf
+```
+
+Installe `ejs` et `puppeteer`, crée le dossier `app/templates`, et génère un `PdfService` asynchrone qui rend des **templates EJS avec des données dynamiques** puis les convertit en PDF :
+
+- `app/services/pdf.service.ts` — `PdfService.renderTemplate()` (rendu HTML via EJS), `generateFromTemplate()` (EJS → PDF), `generateFromHtml()` (HTML brut → PDF) et `save()` (sauvegarde dans `private/pdf`)
+- `app/templates/invoice.ejs` — template de facture d'exemple (`<%= title %>`, `<%= client.name %>`, boucle `<% items.forEach(...) %>`, `<%= total %>`)
+- `app/controllers/pdf.controller.ts` — `generatePdf` (renvoie le PDF en téléchargement) + `savePdf` (sauvegarde le fichier)
+- `app/routes/groups/pdf.ts` — route groupée à monter sous `/api/v1/pdf`
+
+Les variables `PDF_FORMAT` (défaut `A4`) et `PDF_DIR` (défaut `private/pdf`) sont ajoutées à `.env` et `.env.example`.
+
+| Endpoint | Description |
+|---|---|
+| `POST /api/v1/pdf/generate` | Génère le PDF depuis un template EJS (ou du HTML brut) et le renvoie en téléchargement |
+| `POST /api/v1/pdf/save` | Génère le PDF et l'enregistre dans `private/pdf`, renvoie le chemin |
+
+```bash
+# Générer un PDF depuis le template de facture (avec données dynamiques)
+curl -X POST http://127.0.0.1:3000/api/v1/pdf/generate \
+  -H "Content-Type: application/json" \
+  -d '{
+        "template": "invoice",
+        "filename": "facture-2026.pdf",
+        "title": "Facture",
+        "invoiceNumber": "FAC-2026-001",
+        "date": "2026-08-06",
+        "client": { "name": "Alice", "email": "alice@exemple.com" },
+        "items": [ { "label": "Design", "quantity": 1, "price": 500 }, { "label": "Développement", "quantity": 3, "price": 80 } ],
+        "total": 740
+      }' --output facture.pdf
+```
+
+> 💡 Le champ `template` accepte aussi un **HTML brut** (qui commence par `<`) pour générer un PDF sans passer par EJS. Pour monter la route groupée, ajoutez dans `app/routes/index.ts` : `import pdfRoutes from './groups/pdf.js';` puis `router.use('/pdf', pdfRoutes);`.
+
 ---
 
 ## 🧩 Architecture et modules
@@ -400,6 +442,7 @@ L'implémentation suit une **architecture modulaire en couches**, chaque couche 
 │                            │  setup-auth.sh/.zsh/.ps1
 │                            │  setup-mailer.sh/.zsh/.ps1
 │                            │  setup-multer.sh/.zsh/.ps1
+│                            │  setup-pdf.sh/.zsh/.ps1
 └────────────┬───────────────┘
              ▼
         Projet Express + TypeScript
@@ -418,6 +461,7 @@ L'implémentation suit une **architecture modulaire en couches**, chaque couche 
 | `setup-auth.sh` / `.zsh` / `.ps1` | `express_auth`, `setup_express_auth` / `Express-Auth`, `Setup-Express-Auth` |
 | `setup-mailer.sh` / `.zsh` / `.ps1` | `express_mailer`, `setup_express_mail` / `Express-Mailer`, `Setup-Express-Mail` |
 | `setup-multer.sh` / `.zsh` / `.ps1` | `express_multer`, `setup_express_multer` / `Express-Multer`, `Setup-Express-Multer` |
+| `setup-pdf.sh` / `.zsh` / `.ps1` | `express_pdf`, `setup_express_pdf` / `Express-Pdf`, `Setup-Express-Pdf` |
 
 > 💡 Linux et macOS exposent en plus des alias « dash-case » : `new-express` ⇄ `new_express`, `express-database` ⇄ `express_database`, etc.
 
@@ -434,6 +478,7 @@ express-project-cli/
 │   ├── setup-auth.sh         # express_auth (bcrypt + jsonwebtoken)
 │   ├── setup-mailer.sh       # express_mailer (nodemailer + EJS)
 │   ├── setup-multer.sh       # express_multer (uploads de fichiers)
+│   ├── setup-pdf.sh          # express_pdf (génération PDF via Puppeteer + EJS)
 │   └── README.md             # Guide d'installation Linux
 ├── macos/                    # Implémentation Zsh pour macOS
 │   ├── index.zsh             # Point d'entrée (charge tous les modules)
@@ -442,6 +487,7 @@ express-project-cli/
 │   ├── setup-auth.zsh
 │   ├── setup-mailer.zsh
 │   ├── setup-multer.zsh
+│   ├── setup-pdf.zsh         # express_pdf (génération PDF via Puppeteer + EJS)
 │   └── README.md             # Guide d'installation macOS
 ├── windows/                  # Implémentation PowerShell pour Windows
 │   ├── index.ps1             # Point d'entrée (charge tous les modules)
@@ -449,6 +495,7 @@ express-project-cli/
 │   ├── setup-auth.ps1
 │   ├── setup-mailer.ps1
 │   ├── setup-multer.ps1
+│   ├── setup-pdf.ps1         # Express-Pdf (génération PDF via Puppeteer + EJS)
 │   └── README.md             # Guide d'installation Windows
 └── README.md                 # Ce fichier
 ```
@@ -516,7 +563,7 @@ Remove-Item -Path "$HOME\.config\alias\express-project-cli" -Recurse -Force
 | Les fonctions ne fonctionnent pas | Vérifiez le chemin dans la ligne d'import, puis rechargez : `source ~/.bashrc` (Linux) · `source ~/.zshrc` (macOS) · `. $PROFILE` (Windows) |
 | `command not found: new_express` / `Get-Help` ne retourne rien | Les fonctions ne sont pas chargées : confirmez la présence de la ligne d'import correspondant à votre plateforme dans votre fichier de configuration |
 | `node: command not found` | Installez Node.js 18+ et assurez-vous qu'il est disponible dans le `PATH` — macOS : `brew install node` |
-| `package.json not found` | `express_database`, `express_auth`, `express_mailer` et `express_multer` doivent être exécutés à l'intérieur d'un projet Node.js (par exemple après `new_express`) |
+| `package.json not found` | `express_database`, `express_auth`, `express_mailer`, `express_multer` et `express_pdf` doivent être exécutés à l'intérieur d'un projet Node.js (par exemple après `new_express`) |
 | `SequelizeConnectionError` | Vérifiez que votre base de données est démarrée et que les credentials dans `.env` sont corrects |
 | Le serveur ne démarre pas | Confirmez que les dépendances sont installées (`npm install`) puis lancez `npm run dev` ; vérifiez le contenu de `.env` |
 | `Module not found: ...` | Un fichier de module est absent — réinstallez le dossier `linux/`, `macos/` ou `windows/` en entier |

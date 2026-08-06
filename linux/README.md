@@ -38,6 +38,7 @@ express_database           # configure MySQL, MariaDB ou PostgreSQL
 express_auth               # configure l'authentification JWT (bcrypt + jsonwebtoken)
 express_mailer             # branche un service email (nodemailer + EJS)
 express_multer             # ajoute les uploads de fichiers (images & documents)
+express_pdf                # génère des PDF depuis des templates EJS (Puppeteer)
 ```
 
 Les raccourcis sont organisés en modules thématiques chargés automatiquement depuis un **point d'entrée unique** : une seule ligne suffit dans votre profil. Chaque commande dispose également d'un alias « dash-case » (`new-express` ⇄ `new_express`), et la syntaxe est identique à celle de la [version Windows](../windows/README.md) (`new_express` ⇄ `New-Express`) et de la [version macOS](../macos/README.md).
@@ -113,6 +114,7 @@ express_database           # configurer la base de données (Sequelize)
 express_auth               # configurer l'authentification JWT
 express_mailer             # configurer l'envoi d'emails SMTP
 express_multer             # configurer les uploads de fichiers
+express_pdf                # configurer la génération de PDF
 ```
 
 ### 📦 Créer un projet
@@ -216,6 +218,44 @@ express_multer
 | `GET /api/v1/multer/image/:filename` | Sert un fichier image depuis `private/images` |
 | `PUT /api/v1/multer/image/update` | Upload une image (multipart, champ `image`), renvoie l'URL |
 
+### 📄 Configurer la génération de PDF
+
+```bash
+express_pdf
+```
+
+À exécuter **à l'intérieur d'un projet Node.js**. Installe `ejs` et `puppeteer`, crée le dossier `app/templates`, et génère un `PdfService` asynchrone qui rend des **templates EJS avec des données dynamiques** puis les convertit en PDF :
+
+- `app/services/pdf.service.ts` — `PdfService.renderTemplate()` (rendu HTML via EJS), `generateFromTemplate()` (EJS → PDF), `generateFromHtml()` (HTML brut → PDF) et `save()` (sauvegarde dans `private/pdf`)
+- `app/templates/invoice.ejs` — template de facture d'exemple (`<%= title %>`, `<%= client.name %>`, boucle `<% items.forEach(...) %>`, `<%= total %>`)
+- `app/controllers/pdf.controller.ts` — `generatePdf` (renvoie le PDF en téléchargement) + `savePdf` (sauvegarde le fichier)
+- `app/routes/groups/pdf.ts` — route groupée à monter sous `/api/v1/pdf`
+
+Les variables `PDF_FORMAT` (défaut `A4`) et `PDF_DIR` (défaut `private/pdf`) sont ajoutées à `.env` et `.env.example`, et `private` est ajouté au `.gitignore`.
+
+| Endpoint | Description |
+|---|---|
+| `POST /api/v1/pdf/generate` | Génère le PDF depuis un template EJS (ou du HTML brut) et le renvoie en téléchargement |
+| `POST /api/v1/pdf/save` | Génère le PDF et l'enregistre dans `private/pdf`, renvoie le chemin |
+
+```bash
+# Générer un PDF depuis le template de facture (avec données dynamiques)
+curl -X POST "http://127.0.0.1:3000/api/v1/pdf/generate" \
+  -H "Content-Type: application/json" \
+  -d '{
+        "template": "invoice",
+        "filename": "facture-2026.pdf",
+        "title": "Facture",
+        "invoiceNumber": "FAC-2026-001",
+        "date": "2026-08-06",
+        "client": { "name": "Alice", "email": "alice@exemple.com" },
+        "items": [ { "label": "Design", "quantity": 1, "price": 500 }, { "label": "Développement", "quantity": 3, "price": 80 } ],
+        "total": 740
+      }' --output facture.pdf
+```
+
+> 💡 Le champ `template` accepte aussi un **HTML brut** (qui commence par `<`) pour générer un PDF sans passer par EJS. Pour monter la route groupée, ajoutez dans `app/routes/index.ts` : `import pdfRoutes from './groups/pdf.js';` puis `router.use('/pdf', pdfRoutes);`.
+
 ---
 
 ## 📖 Aide intégrée
@@ -261,7 +301,7 @@ source ~/.bashrc
 | Les raccourcis sont indisponibles | Vérifiez la ligne d'import dans `~/.bashrc` (ou `~/.zshrc`), puis rechargez avec `source ~/.bashrc`. |
 | `❌ node` ou `npm` n'est pas reconnu | Installez Node.js 18+ et assurez-vous qu'il est disponible dans le `PATH`. |
 | `command not found` après ajout | L'import doit être ajouté **à la fin** du profil, dans une session **non interactive de connexion** (ou rechargez le profil). |
-| `package.json not found` | `express_database`, `express_auth`, `express_mailer` et `express_multer` doivent être exécutés à l'intérieur d'un projet Node.js (par exemple après `new_express`). |
+| `package.json not found` | `express_database`, `express_auth`, `express_mailer`, `express_multer` et `express_pdf` doivent être exécutés à l'intérieur d'un projet Node.js (par exemple après `new_express`). |
 
 ---
 

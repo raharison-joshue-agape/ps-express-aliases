@@ -11,6 +11,7 @@
 #   express_auth       | setup_express_auth
 #   express_mailer     | setup_express_mail
 #   express_multer     | setup_express_multer
+#   express_pdf        | setup_express_pdf
 
 SCRIPT_DIR="${0:A:h}"
 
@@ -19,6 +20,7 @@ SCRIPT_DIR="${0:A:h}"
 . "$SCRIPT_DIR/setup-auth.zsh"
 . "$SCRIPT_DIR/setup-mailer.zsh"
 . "$SCRIPT_DIR/setup-multer.zsh"
+. "$SCRIPT_DIR/setup-pdf.zsh"
 
 setopt aliases 2>/dev/null || true
 
@@ -35,3 +37,5 @@ alias express-mailer=express_mailer
 alias setup-express-mail=setup_express_mail
 alias express-multer=express_multer
 alias setup-express-multer=setup_express_multer
+alias express-pdf=express_pdf
+alias setup-express-pdf=setup_express_pdf
